@@ -524,22 +524,40 @@
         <div class="sync-grid">
           <!-- 卡片 1：在线词库同步与扩展 -->
           <div class="card sync-card">
-            <h3>1. 离线 + 联网同步在线词库</h3>
+            <h3>1. 全量四六级词书库 & 联网同步</h3>
             <p class="section-desc">
-              无网时内置词库、口语与测验照常秒开；联网时一键拉取最新四六级/口语扩充词包，自动去重合并到本地，下次断网永久可用。
+              分包词库首次加载后自动永久缓存到本地（不占满浏览器存储），断网照常秒开；随时可勾选要背的词书。
             </p>
+            <div class="wordbook-list" id="wordbookList">
+              <label class="wordbook-item">
+                <input type="checkbox" id="chkPackCet4" checked />
+                <div class="wb-meta">
+                  <strong>大学英语四级全量词库 (CET-4)</strong>
+                  <span>4,190 词 · 真题乱序高频 · 含音标/例句/同根词/记忆法</span>
+                </div>
+                <span class="badge badge-primary" id="badgePackCet4">加载中</span>
+              </label>
+              <label class="wordbook-item">
+                <input type="checkbox" id="chkPackCet6" checked />
+                <div class="wb-meta">
+                  <strong>大学英语六级进阶全量词库 (CET-6)</strong>
+                  <span>2,299 新增词 · 去重四级后直击六级核心进阶</span>
+                </div>
+                <span class="badge badge-soft" id="badgePackCet6">加载中</span>
+              </label>
+            </div>
             <div class="info-kv">
               <div><span>词库版本：</span><strong id="syncVersion">--</strong></div>
-              <div><span>本地总词量：</span><strong id="syncWordCount">--</strong></div>
+              <div><span>当前可用总词量：</span><strong id="syncWordCount">--</strong></div>
               <div><span>地道口语与对话：</span><strong id="syncSpokenCount">--</strong></div>
               <div><span>上次同步：</span><strong id="syncLastTime">尚未同步</strong></div>
             </div>
             <div class="field">
-              <label for="remotePackUrl">在线词包 JSON 地址（默认对接本仓库 GitHub Pages）</label>
+              <label for="remotePackUrl">附加在线词包 JSON 地址（可选自定义扩充源）</label>
               <input type="text" id="remotePackUrl" class="text-input" placeholder="./remote_pack_sample.json" />
             </div>
             <div class="btn-row">
-              <button class="btn btn-primary" id="btnPullPack" type="button">立即联网同步词包</button>
+              <button class="btn btn-primary" id="btnPullPack" type="button">立即同步全部词库</button>
               <button class="btn btn-primary-soft" id="btnAiExpandWords" type="button">AI 联网扩充 5 个四级词</button>
             </div>
             <div class="sync-log" id="syncPackLog"></div>
@@ -664,11 +682,11 @@
         <button class="icon-close" id="btnCloseDict" type="button" aria-label="关闭">✕</button>
       </div>
       <div class="assist-row" style="margin-top: 0;">
-        <input type="text" id="dictSearchInput" class="text-input" placeholder="输入任意英文单词（如 resilient、elaborate）..." />
-        <button class="btn btn-primary" id="btnDictLookup" type="button">查询</button>
+        <input type="text" id="dictSearchInput" class="text-input" placeholder="输入英文或中文瞬时检索 6,500+ 词库（生词点查询联网抓取）..." />
+        <button class="btn btn-primary" id="btnDictLookup" type="button">联网查词</button>
       </div>
       <div class="dict-result" id="dictResult">
-        <p class="section-desc" style="margin: 12px 0 0;">先检索你的离线词库；若没有，联网自动抓取国际音标、真人口音音频、释义与例句，并支持一键存为离线复习卡片。</p>
+        <p class="section-desc" style="margin: 12px 0 0;">打字即可秒搜内置 6,500+ 四六级与口语词库；若遇到更生僻的词，点「联网查词」自动抓取音标、音频、释义并一键加入离线艾宾浩斯词库。</p>
       </div>
     </div>
   </div>

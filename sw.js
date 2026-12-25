@@ -1,5 +1,5 @@
-// 语境英语 · PWA 离线缓存服务（支持断网秒开背词、口语练习与刷题）
-const CACHE_NAME = 'lexicon-english-pwa-v1';
+// 语境英语 · PWA 离线缓存服务 v2（支持核心应用 + 6,500+ 四六级分包词库离线永久缓存）
+const CACHE_NAME = 'lexicon-english-pwa-v2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -49,7 +49,24 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  // 同源应用文件：网络优先，断网立刻回退本地缓存
+  // 分包大词库（./packs/*.json）：缓存优先，首次加载后秒开且永久离线可用，不占用 localStorage 额度
+  if (url.origin === self.location.origin && url.pathname.includes('/packs/')) {
+    event.respondWith(
+      caches.match(req).then(cached => {
+        if (cached) return cached;
+        return fetch(req).then(resp => {
+          if (resp && resp.status === 200) {
+            const copy = resp.clone();
+            caches.open(CACHE_NAME).then(c => c.put(req, copy));
+          }
+          return resp;
+        });
+      })
+    );
+    return;
+  }
+
+  // 同源核心应用文件：网络优先，断网立刻回退本地缓存
   if (url.origin === self.location.origin) {
     event.respondWith(
       fetch(req)

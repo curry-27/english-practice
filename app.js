@@ -32,10 +32,11 @@
       accent: 'en-US',
       rate: 0.95,
       voiceURI: 'auto',
-      autoSpeak: true
+      autoSpeak: true,
+      enabledPacks: ['cet4-full', 'cet6-full']
     },
 
-    // 联网扩充词包 & 查词收录
+    // 联网扩充词包 & 查词收录（仅保存用户查词、AI扩词和轻量远程包，大词库走独立缓存）
     onlinePack: {
       version: window.EnglishBank.PACK_VERSION,
       lastSync: '',
@@ -68,6 +69,14 @@
     guideTab: 'methods'
   };
 
+  const PACK_CATALOG = {
+    'cet4-full': { url: './packs/cet4-full.json', name: '四级全量词库 (CET-4)' },
+    'cet6-full': { url: './packs/cet6-full.json', name: '六级进阶词库 (CET-6)' }
+  };
+
+  const loadedPacks = {};
+  let allWordsCache = null;
+
   let mediaRecorder = null;
   let recChunks = [];
   let isRecording = false;
@@ -93,6 +102,33 @@
       .replace(/"/g, '&quot;');
   }
 
+  function sampleRandom(arr, k, excludeId = null) {
+    const n = arr.length;
+    if (n === 0 || k <= 0) return [];
+    const picked = [];
+    const seen = new Set();
+    if (excludeId !== null) seen.add(excludeId);
+    const maxAttempts = Math.min(n * 4, k * 14 + 30);
+    let attempts = 0;
+    while (picked.length < k && attempts < maxAttempts) {
+      attempts++;
+      const item = arr[Math.floor(Math.random() * n)];
+      if (item && !seen.has(item.id)) {
+        seen.add(item.id);
+        picked.push(item);
+      }
+    }
+    if (picked.length < k) {
+      for (let i = 0; i < n && picked.length < k; i++) {
+        if (!seen.has(arr[i].id)) {
+          seen.add(arr[i].id);
+          picked.push(arr[i]);
+        }
+      }
+    }
+    return picked;
+  }
+
   function showToast(msg, duration = 2400) {
     const container = $('toastContainer');
     if (!container) return;
@@ -116,14 +152,116 @@
     URL.revokeObjectURL(a.href);
   }
 
-  // ==================== 数据池与持久化 ====================
+  // ==================== 数据池、分包大词库与持久化 ====================
+  function invalidateWordCache() {
+    allWordsCache = null;
+  }
+
+  function hydrateCompactWord(raw) {
+    const levelLabel = raw.cat === 'cet6' ? '六级大纲' : '四级大纲';
+    const parts = raw.a || raw.r || (raw.e ? `英文原释：${raw.e}` : '大纲核心词汇');
+    const explain = raw.e
+      ? `英文原释：${raw.e}`
+      : (raw.r ? '结合词根词缀拆解与语境例句记忆，告别死记硬背。' : '建议大声跟读例句并结合高频搭配组块记忆。');
+    const mnemonic = raw.r
+      ? `核心记忆法：${raw.r}`
+      : (raw.a
+        ? `构词联想：${raw.a}。结合下方例句大声朗读 2 遍，激活声音+语境双通道记忆！`
+        : `主动回忆提示：遮住释义读出 “${raw.w}”，试着用它自己口头造一个简短生活句（费曼造句法）。`);
+
+    return {
+      id: raw.i,
+      word: raw.w,
+      phoneticUS: raw.us || '',
+      phoneticUK: raw.uk || raw.us || '',
+      pos: raw.p || '',
+      meaning: raw.m || '',
+      category: raw.cat || 'cet4',
+      level: levelLabel,
+      etymology: {
+        parts,
+        explain,
+        family: Array.isArray(raw.f) ? raw.f : []
+      },
+      mnemonic,
+      collocations: Array.isArray(raw.c) ? raw.c.map(pair => ({ en: pair[0], zh: pair[1] })) : [],
+      examples: Array.isArray(raw.x) ? raw.x.map(pair => ({ en: pair[0], zh: pair[1] })) : [],
+      confusable: raw.s || '',
+      isPackWord: true
+    };
+  }
+
   function getAllWords() {
-    const map = new Map();
-    window.EnglishBank.WORDS.forEach(w => map.set(w.id, w));
-    (state.onlinePack.words || []).forEach(w => {
-      if (w && w.id && w.word) map.set(w.id, { ...w, isOnline: true });
+    if (allWordsCache) return allWordsCache;
+    const byId = new Map();
+    const seenWordText = new Set();
+
+    // 1. 内置精讲旗舰词（手写高浓记忆法，优先级最高）
+    window.EnglishBank.WORDS.forEach(w => {
+      byId.set(w.id, w);
+      seenWordText.add(w.word.toLowerCase());
     });
-    return Array.from(map.values());
+
+    // 2. 用户联网查词 / AI 扩词 / 轻量远程包
+    (state.onlinePack.words || []).forEach(w => {
+      if (w && w.id && w.word && !seenWordText.has(w.word.toLowerCase())) {
+        byId.set(w.id, { ...w, isOnline: true });
+        seenWordText.add(w.word.toLowerCase());
+      }
+    });
+
+    // 3. 已启用的全量四六级分包词库（6,400+ 词）
+    const enabled = state.settings.enabledPacks || ['cet4-full', 'cet6-full'];
+    enabled.forEach(packId => {
+      const list = loadedPacks[packId];
+      if (!Array.isArray(list)) return;
+      for (let i = 0; i < list.length; i++) {
+        const w = list[i];
+        const lw = w.word.toLowerCase();
+        if (!seenWordText.has(lw) && !byId.has(w.id)) {
+          byId.set(w.id, w);
+          seenWordText.add(lw);
+        }
+      }
+    });
+
+    allWordsCache = Array.from(byId.values());
+    return allWordsCache;
+  }
+
+  async function loadWordbookPack(packId, silent = true) {
+    const meta = PACK_CATALOG[packId];
+    if (!meta) return 0;
+    const badgeEl = packId === 'cet4-full' ? $('badgePackCet4') : $('badgePackCet6');
+    if (badgeEl) badgeEl.textContent = '加载中...';
+
+    try {
+      const resp = await fetch(meta.url);
+      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+      const data = await resp.json();
+      const hydrated = (data.words || []).map(hydrateCompactWord);
+      loadedPacks[packId] = hydrated;
+      invalidateWordCache();
+      updateCounters();
+      if (!silent) {
+        showToast(`已加载 ${meta.name}（${hydrated.length.toLocaleString('en-US')} 词），已缓存可离线使用！`, 2600);
+      }
+      return hydrated.length;
+    } catch (err) {
+      if (badgeEl) badgeEl.textContent = '离线未缓存';
+      if (!silent) showToast(`加载 ${meta.name} 失败：${err.message}`);
+      return 0;
+    }
+  }
+
+  async function loadAllEnabledPacks(silent = true) {
+    const enabled = state.settings.enabledPacks || ['cet4-full', 'cet6-full'];
+    if (enabled.length === 0) return;
+    const counts = await Promise.all(enabled.map(id => loadWordbookPack(id, true)));
+    const addedTotal = counts.reduce((a, b) => a + b, 0);
+    if (addedTotal > 0 && !silent) {
+      showToast(`全量词库同步完成！当前可用 ${getAllWords().length.toLocaleString('en-US')} 词`, 2600);
+    }
   }
 
   function getAllSpoken() {
@@ -159,6 +297,9 @@
       if (saved.notes) state.notes = saved.notes;
       if (saved.dailyHistory) state.dailyHistory = saved.dailyHistory;
       if (saved.settings) state.settings = { ...state.settings, ...saved.settings };
+      if (!Array.isArray(state.settings.enabledPacks)) {
+        state.settings.enabledPacks = ['cet4-full', 'cet6-full'];
+      }
     } catch (_) {}
 
     try {
@@ -183,6 +324,10 @@
     $('speechRateVal').textContent = `${Number(state.settings.rate || 0.95).toFixed(2)}x`;
     $('chkAutoSpeak').checked = state.settings.autoSpeak !== false;
     $('remotePackUrl').value = state.onlinePack.sourceUrl || './remote_pack_sample.json';
+
+    const enabledSet = new Set(state.settings.enabledPacks || ['cet4-full', 'cet6-full']);
+    if ($('chkPackCet4')) $('chkPackCet4').checked = enabledSet.has('cet4-full');
+    if ($('chkPackCet6')) $('chkPackCet6').checked = enabledSet.has('cet6-full');
 
     document.querySelectorAll('#accentGroup .seg-btn').forEach(btn => {
       btn.classList.toggle('active', btn.dataset.accent === state.settings.accent);
@@ -215,6 +360,7 @@
   }
 
   function saveOnlinePack() {
+    invalidateWordCache();
     localStorage.setItem(PACK_KEY, JSON.stringify(state.onlinePack));
     updateCounters();
   }
@@ -352,7 +498,7 @@
     $('statDue').classList.toggle('has-due', dueCount > 0);
     $('statToday').textContent = `${todayCount} / ${goal}`;
     $('todayProgressFill').style.width = `${pct}%`;
-    $('statMastered').textContent = `${masteredCount} / ${words.length}`;
+    $('statMastered').textContent = `${masteredCount} / ${words.length.toLocaleString('en-US')}`;
     $('statStreak').textContent = `${streak} 天`;
 
     const hardCount = state.hardIds.length;
@@ -371,12 +517,22 @@
       'cet6-advance': '六级与口语进阶'
     };
     const stageText = stageLabelMap[state.settings.stage] || '大一四级路线';
-    $('bankMetaInfo').textContent = `${stageText} · ${words.length} 词库 · 离线可用`;
+    $('bankMetaInfo').textContent = `${stageText} · ${words.length.toLocaleString('en-US')} 词库 · 离线可用`;
+
+    const cet4Loaded = (loadedPacks['cet4-full'] || []).length;
+    const cet6Loaded = (loadedPacks['cet6-full'] || []).length;
+    const enabled = new Set(state.settings.enabledPacks || ['cet4-full', 'cet6-full']);
+    if ($('badgePackCet4')) {
+      $('badgePackCet4').textContent = !enabled.has('cet4-full') ? '未启用' : (cet4Loaded ? `已载 ${cet4Loaded.toLocaleString('en-US')} 词` : '待同步');
+    }
+    if ($('badgePackCet6')) {
+      $('badgePackCet6').textContent = !enabled.has('cet6-full') ? '未启用' : (cet6Loaded ? `已载 ${cet6Loaded.toLocaleString('en-US')} 词` : '待同步');
+    }
 
     $('syncVersion').textContent = state.onlinePack.version || window.EnglishBank.PACK_VERSION;
-    $('syncWordCount').textContent = `${words.length} 词（内置 ${window.EnglishBank.WORDS.length} + 联网/收录 ${state.onlinePack.words.length}）`;
+    $('syncWordCount').textContent = `${words.length.toLocaleString('en-US')} 词（精讲 ${window.EnglishBank.WORDS.length} + 四六级全量 ${(cet4Loaded + cet6Loaded).toLocaleString('en-US')} + 扩充/查词 ${state.onlinePack.words.length}）`;
     $('syncSpokenCount').textContent = `${spoken.length} 组地道表达 · ${window.EnglishBank.DIALOGUES.length} 套情景对话`;
-    $('syncLastTime').textContent = state.onlinePack.lastSync || '尚未手动同步';
+    $('syncLastTime').textContent = state.onlinePack.lastSync || '已自动加载全量词库';
   }
 
   function updateNetBadge() {
@@ -652,14 +808,18 @@
       }
     }
 
-    // 其他分类：优先到期词 -> 未学词 -> 随机不重复
+    // 其他分类：优先到期词 -> 未学高频词（按大纲频次推进）-> 随机复习
     const dueInCat = pool.filter(w => isWordDue(w.id) && w.id !== state.currentWord?.id);
     if (dueInCat.length > 0) return dueInCat[0];
 
+    const unseenInCat = pool.filter(w => !state.srs[w.id]?.lastReviewed && !state.recentWordIds.includes(w.id));
+    if (unseenInCat.length > 0) {
+      return unseenInCat[0];
+    }
+
     const fresh = pool.filter(w => !state.recentWordIds.includes(w.id));
     const candidates = fresh.length > 0 ? fresh : pool;
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-    return chosen;
+    return candidates[Math.floor(Math.random() * candidates.length)];
   }
 
   function highlightWordInSentence(sentence, word) {
@@ -668,6 +828,13 @@
     if (!stem || stem.length < 3) return safeSentence;
     const re = new RegExp(`\\b(${stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[a-z]*)\\b`, 'gi');
     return safeSentence.replace(re, '<mark>$1</mark>');
+  }
+
+  function formatPosMeaning(w) {
+    const m = (w?.meaning || '').trim();
+    const p = (w?.pos || '').trim();
+    if (!p || /^[a-z]{1,5}\.\s/i.test(m)) return m;
+    return `${p} ${m}`;
   }
 
   function loadWord(targetWord) {
@@ -695,11 +862,13 @@
     $('wWord').textContent = w.word;
     $('wPhonetic').textContent = phonetic;
     $('wPos').textContent = w.pos || '';
-    $('spellMeaningBig').textContent = `${w.pos || ''} ${w.meaning}`;
+    $('spellMeaningBig').textContent = formatPosMeaning(w);
     $('spellHintLine').textContent = '';
 
-    // 详情区填充
-    $('wDetailPos').textContent = w.pos || '';
+    // 详情区填充（多词性词条已内置词性标签时不重复拼接）
+    const hasInlinePos = /^[a-z]{1,5}\.\s/i.test((w.meaning || '').trim());
+    $('wDetailPos').textContent = hasInlinePos ? '' : (w.pos || '');
+    $('wDetailPos').classList.toggle('hidden', hasInlinePos || !w.pos);
     $('wDetailMeaning').textContent = w.meaning || '';
     $('wEtymParts').textContent = w.etymology?.parts || '常用高频核心词';
     $('wEtymExplain').textContent = w.etymology?.explain || '建议结合下方高频搭配和语境例句整体吸收。';
@@ -806,9 +975,8 @@
   }
 
   function buildVocabChoiceOptions(targetWord) {
-    const pool = getAllWords().filter(item => item.id !== targetWord.id);
-    const shuffled = [...pool].sort(() => Math.random() - 0.5).slice(0, 3);
-    const options = [targetWord, ...shuffled].sort(() => Math.random() - 0.5);
+    const distractors = sampleRandom(getAllWords(), 3, targetWord.id);
+    const options = [targetWord, ...distractors].sort(() => Math.random() - 0.5);
     const letters = ['A', 'B', 'C', 'D'];
     const box = $('vocabOptionsArea');
     box.innerHTML = '';
@@ -818,7 +986,7 @@
       btn.type = 'button';
       btn.className = 'option-btn';
       btn.dataset.wordId = opt.id;
-      btn.innerHTML = `<span class="option-key">${letters[idx]}</span><span>${escapeHtml((opt.pos || '') + ' ' + opt.meaning)}</span>`;
+      btn.innerHTML = `<span class="option-key">${letters[idx]}</span><span>${escapeHtml(formatPosMeaning(opt))}</span>`;
       btn.addEventListener('click', () => handleVocabOptionPick(opt.id === targetWord.id, btn, targetWord.id));
       box.appendChild(btn);
     });
@@ -1384,7 +1552,7 @@
     const qs = [];
 
     const makeVocabQ = (w, isListen = false) => {
-      const others = words.filter(x => x.id !== w.id).sort(() => Math.random() - 0.5).slice(0, 3);
+      const others = sampleRandom(words, 3, w.id);
       const opts = [w, ...others].sort(() => Math.random() - 0.5);
       return {
         kind: isListen ? 'listen' : 'vocab',
@@ -1392,14 +1560,14 @@
         wordId: w.id,
         audioText: w.word,
         prompt: isListen ? '点击下方播放按钮听读音，选出对应的中文释义：' : `${w.word}  ${w.phoneticUS || ''}`,
-        options: opts.map(o => `${o.pos || ''} ${o.meaning}`),
+        options: opts.map(o => formatPosMeaning(o)),
         correctIndex: opts.findIndex(o => o.id === w.id),
-        explain: `${w.word} (${w.pos} ${w.meaning}) — ${w.mnemonic || w.etymology?.explain || ''}`
+        explain: `${w.word} (${formatPosMeaning(w)}) — ${w.mnemonic || w.etymology?.explain || ''}`
       };
     };
 
     const makeSpokenQ = sp => {
-      const others = spoken.filter(x => x.id !== sp.id).sort(() => Math.random() - 0.5).slice(0, 3);
+      const others = sampleRandom(spoken, 3, sp.id);
       const opts = [sp, ...others].sort(() => Math.random() - 0.5);
       return {
         kind: 'spoken',
@@ -1420,20 +1588,20 @@
       vocabPool = hardPool.length >= 3 ? hardPool : words;
     }
 
-    const shuffledVocab = [...vocabPool].sort(() => Math.random() - 0.5);
-    const shuffledSpoken = [...spoken].sort(() => Math.random() - 0.5);
+    const pickedVocab = sampleRandom(vocabPool, Math.min(count, vocabPool.length));
+    const pickedSpoken = sampleRandom(spoken, Math.min(count, spoken.length));
 
     for (let i = 0; i < count; i++) {
       if (scope === 'spoken') {
-        qs.push(makeSpokenQ(shuffledSpoken[i % shuffledSpoken.length]));
+        qs.push(makeSpokenQ(pickedSpoken[i % pickedSpoken.length]));
       } else if (scope === 'listen') {
-        qs.push(makeVocabQ(shuffledVocab[i % shuffledVocab.length], true));
+        qs.push(makeVocabQ(pickedVocab[i % pickedVocab.length], true));
       } else if (scope === 'mixed') {
-        if (i % 3 === 2) qs.push(makeSpokenQ(shuffledSpoken[Math.floor(i / 3) % shuffledSpoken.length]));
-        else if (i % 3 === 1) qs.push(makeVocabQ(shuffledVocab[i % shuffledVocab.length], true));
-        else qs.push(makeVocabQ(shuffledVocab[i % shuffledVocab.length], false));
+        if (i % 3 === 2) qs.push(makeSpokenQ(pickedSpoken[Math.floor(i / 3) % pickedSpoken.length]));
+        else if (i % 3 === 1) qs.push(makeVocabQ(pickedVocab[i % pickedVocab.length], true));
+        else qs.push(makeVocabQ(pickedVocab[i % pickedVocab.length], false));
       } else {
-        qs.push(makeVocabQ(shuffledVocab[i % shuffledVocab.length], false));
+        qs.push(makeVocabQ(pickedVocab[i % pickedVocab.length], false));
       }
     }
     return qs;
@@ -1843,7 +2011,52 @@
     }
   }
 
-  // ==================== 在线查词 & 一键入库 ====================
+  // ==================== 本地 6,500+ 词库秒搜 & 联网查词入库 ====================
+  function renderLiveDictMatches() {
+    const q = $('dictSearchInput').value.trim().toLowerCase();
+    const resBox = $('dictResult');
+    if (!q) {
+      resBox.innerHTML = '<p class="section-desc" style="margin: 12px 0 0;">打字即可秒搜内置 6,500+ 四六级与口语词库；若遇到更生僻的词，点「联网查词」自动抓取音标、音频、释义并一键加入离线艾宾浩斯词库。</p>';
+      return;
+    }
+    const all = getAllWords();
+    const exact = [];
+    const prefix = [];
+    const partial = [];
+    for (let i = 0; i < all.length; i++) {
+      const w = all[i];
+      const lw = w.word.toLowerCase();
+      if (lw === q) exact.push(w);
+      else if (lw.startsWith(q)) prefix.push(w);
+      else if (lw.includes(q) || (w.meaning && w.meaning.toLowerCase().includes(q))) partial.push(w);
+      if (exact.length + prefix.length >= 12 && partial.length >= 8) break;
+    }
+    const hits = [...exact, ...prefix, ...partial].slice(0, 8);
+    if (hits.length === 0) {
+      resBox.innerHTML = `<div class="dict-card-inner">本地词库未匹配到 “<strong>${escapeHtml(q)}</strong>”，点击右侧「联网查词」可在线抓取并收入你的离线词库！</div>`;
+      return;
+    }
+    const list = document.createElement('div');
+    list.className = 'dict-live-list';
+    hits.forEach(w => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'dict-live-item';
+      btn.innerHTML = `
+        <span><span class="dict-live-word">${escapeHtml(w.word)}</span> <span style="font-size:12px;color:var(--muted);">${escapeHtml(w.phoneticUS || '')}</span></span>
+        <span class="dict-live-meaning">${escapeHtml(formatPosMeaning(w))}</span>
+      `;
+      btn.addEventListener('click', () => {
+        $('dictModal').classList.add('hidden');
+        switchView('vocab');
+        loadWord(w);
+      });
+      list.appendChild(btn);
+    });
+    resBox.innerHTML = '';
+    resBox.appendChild(list);
+  }
+
   async function lookupOnlineWord() {
     const raw = $('dictSearchInput').value.trim().toLowerCase();
     const resBox = $('dictResult');
@@ -2322,13 +2535,16 @@
       if (btn) switchView(btn.dataset.view);
     });
 
-    $('btnQuickSync').addEventListener('click', () => pullRemotePack(false));
+    $('btnQuickSync').addEventListener('click', async () => {
+      await loadAllEnabledPacks(false);
+      await pullRemotePack(false);
+    });
     $('btnThemeToggle').addEventListener('click', () => {
       const cur = document.documentElement.getAttribute('data-theme');
       applyTheme(cur === 'dark' ? 'light' : 'dark');
     });
 
-    // 在线查词弹窗
+    // 在线查词弹窗（支持输入瞬时联想 6,500+ 词库 + 联网查生词）
     $('btnOpenDict').addEventListener('click', () => {
       $('dictModal').classList.remove('hidden');
       setTimeout(() => $('dictSearchInput').focus(), 60);
@@ -2338,6 +2554,7 @@
       if (e.target === $('dictModal')) $('dictModal').classList.add('hidden');
     });
     $('btnDictLookup').addEventListener('click', lookupOnlineWord);
+    $('dictSearchInput').addEventListener('input', renderLiveDictMatches);
     $('dictSearchInput').addEventListener('keydown', e => {
       if (e.key === 'Enter') lookupOnlineWord();
     });
@@ -2566,7 +2783,30 @@
     $('btnExportMd').addEventListener('click', exportNotebookMarkdown);
 
     // 视图 5：同步与设置
-    $('btnPullPack').addEventListener('click', () => pullRemotePack(false));
+    const togglePack = async (packId, enabled) => {
+      const cur = new Set(state.settings.enabledPacks || ['cet4-full', 'cet6-full']);
+      if (enabled) cur.add(packId);
+      else cur.delete(packId);
+      state.settings.enabledPacks = Array.from(cur);
+      saveState();
+      if (enabled) {
+        await loadWordbookPack(packId, false);
+      } else {
+        invalidateWordCache();
+        updateCounters();
+        showToast('已关闭该词书，可随时重新开启');
+      }
+    };
+    if ($('chkPackCet4')) {
+      $('chkPackCet4').addEventListener('change', e => togglePack('cet4-full', e.target.checked));
+    }
+    if ($('chkPackCet6')) {
+      $('chkPackCet6').addEventListener('change', e => togglePack('cet6-full', e.target.checked));
+    }
+    $('btnPullPack').addEventListener('click', async () => {
+      await loadAllEnabledPacks(false);
+      await pullRemotePack(false);
+    });
     $('btnAiExpandWords').addEventListener('click', aiBatchExpandWords);
     $('btnGhPush').addEventListener('click', pushToGithubGist);
     $('btnGhPull').addEventListener('click', pullFromGithubGist);
@@ -2735,9 +2975,12 @@
     bindEvents();
     loadWord();
 
-    // 联网时静默同步一次仓库内的在线四级扩充包
-    if (navigator.onLine && location.protocol.startsWith('http')) {
-      pullRemotePack(true);
+    // 自动加载已启用的全量四六级分包词库（走 Service Worker 离线缓存，不占 localStorage）
+    if (location.protocol.startsWith('http')) {
+      loadAllEnabledPacks(true);
+      if (navigator.onLine) {
+        pullRemotePack(true);
+      }
     }
 
     // 注册离线优先 Service Worker
