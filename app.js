@@ -229,38 +229,114 @@
     return allWordsCache;
   }
 
-  async function loadWordbookPack(packId, silent = true) {
-    const meta = PACK_CATALOG[packId];
-    if (!meta) return 0;
-    const badgeEl = packId === 'cet4-full' ? $('badgePackCet4') : $('badgePackCet6');
-    if (badgeEl) badgeEl.textContent = '加载中...';
+  const IDB_NAME = 'LexiconEnglishOfflineDB';
+  const IDB_STORE = 'wordPacks';
 
+  function openPackDb() {
+    return new Promise((resolve, reject) => {
+      if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+      const req = indexedDB.open(IDB_NAME, 1);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains(IDB_STORE)) db.createObjectStore(IDB_STORE);
+      };
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => reject(req.error);
+    });
+  }
+
+  async function idbSavePack(packId, rawWords) {
     try {
-      const resp = await fetch(meta.url);
-      if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-      const data = await resp.json();
-      const hydrated = (data.words || []).map(hydrateCompactWord);
-      loadedPacks[packId] = hydrated;
-      invalidateWordCache();
-      updateCounters();
-      if (!silent) {
-        showToast(`已加载 ${meta.name}（${hydrated.length.toLocaleString('en-US')} 词），已缓存可离线使用！`, 2600);
-      }
-      return hydrated.length;
-    } catch (err) {
-      if (badgeEl) badgeEl.textContent = '离线未缓存';
-      if (!silent) showToast(`加载 ${meta.name} 失败：${err.message}`);
-      return 0;
+      const db = await openPackDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(IDB_STORE, 'readwrite');
+        tx.objectStore(IDB_STORE).put({ savedAt: Date.now(), words: rawWords }, packId);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      });
+    } catch (_) {}
+  }
+
+  async function idbGetPack(packId) {
+    try {
+      const db = await openPackDb();
+      return await new Promise(resolve => {
+        const tx = db.transaction(IDB_STORE, 'readonly');
+        const req = tx.objectStore(IDB_STORE).get(packId);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+    } catch (_) {
+      return null;
     }
   }
 
+  function hydrateBuiltinGlobalPacks() {
+    const mapping = [
+      ['cet4-full', window.CET4_PACK],
+      ['cet6-full', window.CET6_PACK]
+    ];
+    let anyLoaded = false;
+    mapping.forEach(([packId, packObj]) => {
+      if (packObj && Array.isArray(packObj.words) && packObj.words.length > 0) {
+        loadedPacks[packId] = packObj.words.map(hydrateCompactWord);
+        anyLoaded = true;
+        // 后台异步备份一份到本机 IndexedDB，双重保险永不丢失
+        idbSavePack(packId, packObj.words);
+      }
+    });
+    if (anyLoaded) invalidateWordCache();
+    return anyLoaded;
+  }
+
+  async function loadWordbookPack(packId, silent = true) {
+    const meta = PACK_CATALOG[packId];
+    if (!meta) return 0;
+
+    // 1. 优先直接使用随页面本地打包内置的全局词库（0ms 零延迟，纯离线/file:// 皆可用）
+    const globalObj = packId === 'cet4-full' ? window.CET4_PACK : (packId === 'cet6-full' ? window.CET6_PACK : null);
+    if (globalObj && Array.isArray(globalObj.words) && globalObj.words.length > 0) {
+      if (!loadedPacks[packId] || loadedPacks[packId].length === 0) {
+        loadedPacks[packId] = globalObj.words.map(hydrateCompactWord);
+        invalidateWordCache();
+        idbSavePack(packId, globalObj.words);
+      }
+      updateCounters();
+      if (!silent) {
+        showToast(`${meta.name} 已内置本地（${loadedPacks[packId].length.toLocaleString('en-US')} 词），断网永久可用！`, 2400);
+      }
+      return loadedPacks[packId].length;
+    }
+
+    // 2. 兜底读取本机 IndexedDB 离线备份
+    const cached = await idbGetPack(packId);
+    if (cached && Array.isArray(cached.words) && cached.words.length > 0) {
+      loadedPacks[packId] = cached.words.map(hydrateCompactWord);
+      invalidateWordCache();
+      updateCounters();
+      if (!silent) {
+        showToast(`已从本机离线库加载 ${meta.name}（${loadedPacks[packId].length.toLocaleString('en-US')} 词）`, 2400);
+      }
+      return loadedPacks[packId].length;
+    }
+
+    const badgeEl = packId === 'cet4-full' ? $('badgePackCet4') : $('badgePackCet6');
+    if (badgeEl) badgeEl.textContent = '待联网首次加载';
+    if (!silent) showToast(`请先联网刷新一次以写入 ${meta.name} 到本地离线存储`);
+    return 0;
+  }
+
   async function loadAllEnabledPacks(silent = true) {
+    hydrateBuiltinGlobalPacks();
     const enabled = state.settings.enabledPacks || ['cet4-full', 'cet6-full'];
-    if (enabled.length === 0) return;
+    if (enabled.length === 0) {
+      updateCounters();
+      return;
+    }
     const counts = await Promise.all(enabled.map(id => loadWordbookPack(id, true)));
-    const addedTotal = counts.reduce((a, b) => a + b, 0);
-    if (addedTotal > 0 && !silent) {
-      showToast(`全量词库同步完成！当前可用 ${getAllWords().length.toLocaleString('en-US')} 词`, 2600);
+    const totalLoaded = counts.reduce((a, b) => a + b, 0);
+    if (totalLoaded > 0 && !silent) {
+      showToast(`全部词库已就绪并写入本地（共 ${getAllWords().length.toLocaleString('en-US')} 词），断网随时可用！`, 2600);
     }
   }
 
@@ -522,17 +598,23 @@
     const cet4Loaded = (loadedPacks['cet4-full'] || []).length;
     const cet6Loaded = (loadedPacks['cet6-full'] || []).length;
     const enabled = new Set(state.settings.enabledPacks || ['cet4-full', 'cet6-full']);
-    if ($('badgePackCet4')) {
-      $('badgePackCet4').textContent = !enabled.has('cet4-full') ? '未启用' : (cet4Loaded ? `已载 ${cet4Loaded.toLocaleString('en-US')} 词` : '待同步');
+    const b4 = $('badgePackCet4');
+    if (b4) {
+      const ok4 = enabled.has('cet4-full') && cet4Loaded > 0;
+      b4.textContent = !enabled.has('cet4-full') ? '未启用' : (ok4 ? `✓ 本地离线 ${cet4Loaded.toLocaleString('en-US')} 词` : '待加载');
+      b4.className = 'badge ' + (ok4 ? 'badge-online' : 'badge-soft');
     }
-    if ($('badgePackCet6')) {
-      $('badgePackCet6').textContent = !enabled.has('cet6-full') ? '未启用' : (cet6Loaded ? `已载 ${cet6Loaded.toLocaleString('en-US')} 词` : '待同步');
+    const b6 = $('badgePackCet6');
+    if (b6) {
+      const ok6 = enabled.has('cet6-full') && cet6Loaded > 0;
+      b6.textContent = !enabled.has('cet6-full') ? '未启用' : (ok6 ? `✓ 本地离线 ${cet6Loaded.toLocaleString('en-US')} 词` : '待加载');
+      b6.className = 'badge ' + (ok6 ? 'badge-online' : 'badge-soft');
     }
 
     $('syncVersion').textContent = state.onlinePack.version || window.EnglishBank.PACK_VERSION;
-    $('syncWordCount').textContent = `${words.length.toLocaleString('en-US')} 词（精讲 ${window.EnglishBank.WORDS.length} + 四六级全量 ${(cet4Loaded + cet6Loaded).toLocaleString('en-US')} + 扩充/查词 ${state.onlinePack.words.length}）`;
+    $('syncWordCount').textContent = `${words.length.toLocaleString('en-US')} 词（精讲 ${window.EnglishBank.WORDS.length} + 四六级本地内置 ${(cet4Loaded + cet6Loaded).toLocaleString('en-US')} + 扩充/查词 ${state.onlinePack.words.length}）`;
     $('syncSpokenCount').textContent = `${spoken.length} 组地道表达 · ${window.EnglishBank.DIALOGUES.length} 套情景对话`;
-    $('syncLastTime').textContent = state.onlinePack.lastSync || '已自动加载全量词库';
+    $('syncLastTime').textContent = state.onlinePack.lastSync || '已全部内置本地，断网可用';
   }
 
   function updateNetBadge() {
@@ -2960,6 +3042,8 @@
   // ==================== 初始化 ====================
   window.addEventListener('DOMContentLoaded', () => {
     loadAll();
+    // 立刻同步加载内置本地的四六级全量词库（0ms，纯离线与双击 file:// 皆可用）
+    hydrateBuiltinGlobalPacks();
     updateNetBadge();
     updateCounters();
     populateVoices();
@@ -2975,15 +3059,13 @@
     bindEvents();
     loadWord();
 
-    // 自动加载已启用的全量四六级分包词库（走 Service Worker 离线缓存，不占 localStorage）
-    if (location.protocol.startsWith('http')) {
-      loadAllEnabledPacks(true);
-      if (navigator.onLine) {
-        pullRemotePack(true);
-      }
+    // 兜底检查 IndexedDB + 联网时静默同步轻量扩充包
+    loadAllEnabledPacks(true);
+    if (navigator.onLine && location.protocol.startsWith('http')) {
+      pullRemotePack(true);
     }
 
-    // 注册离线优先 Service Worker
+    // 注册离线优先 Service Worker v3（原子缓存应用与四六级本地词包）
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }

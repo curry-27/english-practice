@@ -1,10 +1,12 @@
-// 语境英语 · PWA 离线缓存服务 v2（支持核心应用 + 6,500+ 四六级分包词库离线永久缓存）
-const CACHE_NAME = 'lexicon-english-pwa-v2';
+// 语境英语 · PWA 离线缓存服务 v4（本地缓存秒开 + 联网后台静默更新，断网/飞行模式/弱网 100% 可用）
+const CACHE_NAME = 'lexicon-english-pwa-v4';
 const CORE_ASSETS = [
   './',
   './index.html',
   './styles.css',
   './data.js',
+  './packs/cet4-full.js',
+  './packs/cet6-full.js',
   './app.js',
   './remote_pack_sample.json',
   './app_icon.png',
@@ -12,12 +14,14 @@ const CORE_ASSETS = [
   './manifest.json'
 ];
 
+// 安装阶段：把应用本体 + 6,500+ 四六级词书一次性原子写入本机离线缓存
 self.addEventListener('install', event => {
   event.waitUntil(
     caches.open(CACHE_NAME).then(cache => cache.addAll(CORE_ASSETS)).then(() => self.skipWaiting())
   );
 });
 
+// 激活阶段：清理旧版本缓存并立刻接管所有打开页面
 self.addEventListener('activate', event => {
   event.waitUntil(
     caches.keys().then(keys =>
@@ -26,13 +30,22 @@ self.addEventListener('activate', event => {
   );
 });
 
+function isCacheableHtmlOrAsset(resp, reqUrl) {
+  if (!resp || resp.status !== 200) return false;
+  // 防止校园网认证跳转页面覆盖 JS/JSON 资源
+  const ct = (resp.headers.get('content-type') || '').toLowerCase();
+  if (reqUrl.pathname.endsWith('.js') && ct.includes('text/html')) return false;
+  if (reqUrl.pathname.endsWith('.json') && ct.includes('text/html')) return false;
+  return true;
+}
+
 self.addEventListener('fetch', event => {
   const req = event.request;
   if (req.method !== 'GET') return;
 
   const url = new URL(req.url);
 
-  // 字体 CDN 缓存优先
+  // 1. 字体 CDN：缓存优先
   if (url.hostname.includes('fonts.googleapis.com') || url.hostname.includes('fonts.gstatic.com')) {
     event.respondWith(
       caches.match(req).then(cached => {
@@ -43,41 +56,54 @@ self.addEventListener('fetch', event => {
             caches.open(CACHE_NAME).then(c => c.put(req, copy));
           }
           return resp;
-        }).catch(() => cached);
+        }).catch(() => cached || new Response('', { status: 200 }));
       })
     );
     return;
   }
 
-  // 分包大词库（./packs/*.json）：缓存优先，首次加载后秒开且永久离线可用，不占用 localStorage 额度
-  if (url.origin === self.location.origin && url.pathname.includes('/packs/')) {
-    event.respondWith(
-      caches.match(req).then(cached => {
-        if (cached) return cached;
-        return fetch(req).then(resp => {
-          if (resp && resp.status === 200) {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, copy));
-          }
-          return resp;
-        });
-      })
-    );
-    return;
-  }
+  if (url.origin !== self.location.origin) return;
 
-  // 同源核心应用文件：网络优先，断网立刻回退本地缓存
-  if (url.origin === self.location.origin) {
+  // 2. 轻量在线扩充包（remote_pack_sample.json）：网络优先，失败或非 200 自动回退本地缓存
+  if (url.pathname.endsWith('remote_pack_sample.json')) {
     event.respondWith(
       fetch(req)
         .then(resp => {
-          if (resp && resp.status === 200) {
-            const copy = resp.clone();
-            caches.open(CACHE_NAME).then(c => c.put(req, copy));
-          }
+          if (!isCacheableHtmlOrAsset(resp, url)) throw new Error('non-200');
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then(c => c.put('./remote_pack_sample.json', copy));
           return resp;
         })
-        .catch(() => caches.match(req).then(c => c || caches.match('./index.html')))
+        .catch(() => caches.match('./remote_pack_sample.json', { ignoreSearch: true }))
     );
+    return;
   }
+
+  // 3. 应用本体 + 6,500+ 四六级词书（./packs/*.js）：
+  //    本地缓存优先（1ms 秒开，断网/飞行模式/502/校园网均 100% 成功）+ 联网后台静默检查更新
+  event.respondWith(
+    caches.match(req, { ignoreSearch: true }).then(cached => {
+      const bgUpdate = fetch(req)
+        .then(resp => {
+          if (!isCacheableHtmlOrAsset(resp, url)) throw new Error('non-200');
+          const copy = resp.clone();
+          caches.open(CACHE_NAME).then(c => c.put(req, copy));
+          return resp;
+        })
+        .catch(() => null);
+
+      if (cached) {
+        event.waitUntil(bgUpdate);
+        return cached;
+      }
+
+      return bgUpdate.then(netResp => {
+        if (netResp) return netResp;
+        if (req.mode === 'navigate') {
+          return caches.match('./index.html');
+        }
+        return caches.match(req, { ignoreSearch: true });
+      });
+    })
+  );
 });

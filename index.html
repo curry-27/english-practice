@@ -524,9 +524,9 @@
         <div class="sync-grid">
           <!-- 卡片 1：在线词库同步与扩展 -->
           <div class="card sync-card">
-            <h3>1. 全量四六级词书库 & 联网同步</h3>
+            <h3>1. 本地全量四六级词书 & 联网扩展</h3>
             <p class="section-desc">
-              分包词库首次加载后自动永久缓存到本地（不占满浏览器存储），断网照常秒开；随时可勾选要背的词书。
+              四六级全量词库已随应用本体打包并同步写入本机离线缓存（Service Worker + IndexedDB 双保险），首次打开后<strong>断网/开飞行模式也能秒开全部 6,500+ 词</strong>。
             </p>
             <div class="wordbook-list" id="wordbookList">
               <label class="wordbook-item">
@@ -535,7 +535,7 @@
                   <strong>大学英语四级全量词库 (CET-4)</strong>
                   <span>4,190 词 · 真题乱序高频 · 含音标/例句/同根词/记忆法</span>
                 </div>
-                <span class="badge badge-primary" id="badgePackCet4">加载中</span>
+                <span class="badge badge-online" id="badgePackCet4">✓ 本地离线</span>
               </label>
               <label class="wordbook-item">
                 <input type="checkbox" id="chkPackCet6" checked />
@@ -543,7 +543,7 @@
                   <strong>大学英语六级进阶全量词库 (CET-6)</strong>
                   <span>2,299 新增词 · 去重四级后直击六级核心进阶</span>
                 </div>
-                <span class="badge badge-soft" id="badgePackCet6">加载中</span>
+                <span class="badge badge-online" id="badgePackCet6">✓ 本地离线</span>
               </label>
             </div>
             <div class="info-kv">
@@ -720,6 +720,8 @@
   </nav>
 
   <script src="data.js"></script>
+  <script src="packs/cet4-full.js"></script>
+  <script src="packs/cet6-full.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
