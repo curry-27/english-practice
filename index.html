@@ -1,0 +1,707 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="description" content="专为大一新生与英语进阶者打造的离线+联网双模学习平台：艾宾浩斯 SM-2 科学背词、词根谐音多维记忆法、中式vs地道口语对比、情景对话跟读打分与 GitHub 云同步。" />
+  <meta name="theme-color" content="#0F766E" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="语境英语" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="app_icon_192.png" />
+  <link rel="apple-touch-icon" href="app_icon.png" />
+  <title>语境英语 · 科学背词与地道口语台</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- 顶部主导航（扁平直达，零套娃） -->
+    <header class="navbar">
+      <div class="nav-brand">
+        <img src="app_icon_192.png" alt="语境英语" class="brand-logo" />
+        <div class="brand-text">
+          <h1 class="brand-title">语境英语 · 学习台</h1>
+          <div class="brand-sub" id="bankMetaInfo">大一四级路线 · 离线可用 + 联网同步</div>
+        </div>
+      </div>
+
+      <nav class="main-tabs" id="mainTabs" aria-label="主功能导航">
+        <button class="main-tab active" data-view="vocab">科学背词</button>
+        <button class="main-tab" data-view="speaking">地道口语</button>
+        <button class="main-tab" data-view="quiz">综合测验</button>
+        <button class="main-tab" data-view="notebook">
+          词本与宝典 <span class="pill-badge" id="hardBadge">0</span>
+        </button>
+        <button class="main-tab" data-view="sync">同步与设置</button>
+      </nav>
+
+      <div class="nav-utils">
+        <span class="net-status" id="netStatus" title="当前网络状态">检测中</span>
+        <button class="util-btn" id="btnOpenDict" title="联网查任意单词并一键收入词库">查词入库</button>
+        <button class="util-btn" id="btnQuickSync" title="一键联网同步在线词库包">同步词库</button>
+        <button class="util-btn" id="btnThemeToggle" title="切换浅色/深色护眼模式">深色</button>
+      </div>
+    </header>
+
+    <!-- ==================== 视图 1：科学背词 (SM-2 + 多维记忆法) ==================== -->
+    <main>
+      <section class="view-panel active" id="view-vocab">
+        <!-- 顶部核心指标条 -->
+        <div class="stats-strip">
+          <div class="mini-stat stat-due">
+            <span class="stat-label">今日待复习</span>
+            <strong class="stat-val" id="statDue">0</strong>
+          </div>
+          <div class="mini-stat">
+            <div class="stat-row-top">
+              <span class="stat-label">今日目标</span>
+              <strong class="stat-val" id="statToday">0 / 20</strong>
+            </div>
+            <div class="mini-progress-track">
+              <div class="mini-progress-fill" id="todayProgressFill" style="width: 0%"></div>
+            </div>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">已掌握词汇</span>
+            <strong class="stat-val" id="statMastered">0 / 0</strong>
+          </div>
+          <div class="mini-stat">
+            <span class="stat-label">连续打卡</span>
+            <strong class="stat-val" id="statStreak">0 天</strong>
+          </div>
+        </div>
+
+        <!-- 词书分类 & 学习模式筛选条 -->
+        <div class="control-bar">
+          <div class="unit-pills" id="vocabCatPills">
+            <button class="unit-pill active" data-cat="smart">智能复习</button>
+            <button class="unit-pill" data-cat="cet4">四级核心</button>
+            <button class="unit-pill" data-cat="cet6">六级进阶</button>
+            <button class="unit-pill" data-cat="daily">日常口语</button>
+            <button class="unit-pill" data-cat="media">美剧地道</button>
+            <button class="unit-pill" data-cat="confusable">易混辨析</button>
+            <button class="unit-pill pill-warm" data-cat="hard">难词专攻</button>
+          </div>
+
+          <div class="quick-switches">
+            <div class="seg-group" id="vocabModeGroup">
+              <button class="seg-btn active" data-mode="flashcard">闪卡精学</button>
+              <button class="seg-btn" data-mode="choice">词义速刷</button>
+              <button class="seg-btn" data-mode="listen">听音辨义</button>
+              <button class="seg-btn" data-mode="spell">拼写听写</button>
+            </div>
+            <div class="seg-group" id="accentGroup">
+              <button class="seg-btn active" data-accent="en-US">美音 US</button>
+              <button class="seg-btn" data-accent="en-GB">英音 UK</button>
+            </div>
+            <label class="switch-label" title="切换新词时自动播放标准读音">
+              <input type="checkbox" id="chkAutoSpeak" checked />
+              <span>自动读音</span>
+            </label>
+          </div>
+        </div>
+
+        <!-- 主背词卡片 -->
+        <article class="card vocab-card" id="vocabCard">
+          <div class="card-topbar">
+            <div class="tag-group">
+              <span class="badge badge-primary" id="wCatTag">四级核心</span>
+              <span class="badge badge-soft" id="wLevelTag">四级必考</span>
+              <span class="badge badge-stage" id="wStageTag">新词 · 待首学</span>
+              <span class="badge badge-online hidden" id="wOnlineTag">联网词库</span>
+            </div>
+            <div class="chip-actions">
+              <button class="action-chip" id="btnToggleHard" title="加入或移出难词本">+ 难词本</button>
+              <button class="action-chip" id="btnToggleFav">☆ 收藏</button>
+              <button class="action-chip chip-accent" id="btnAiMnemonic" title="让 AI 针对此词定制脑洞记忆口诀与例句">✨ AI 记忆法</button>
+            </div>
+          </div>
+
+          <!-- 单词展示舞台 -->
+          <div class="word-stage" id="wordStage">
+            <div class="word-hero-row">
+              <div class="word-display" id="wWord">procrastinate</div>
+              <div class="listen-placeholder hidden" id="listenPlaceholder">
+                <span class="listen-prompt-title">听读音，回想单词与中文意思</span>
+                <span class="listen-prompt-sub">点击下方喇叭可原速或慢速重听</span>
+              </div>
+              <div class="spell-prompt-stage hidden" id="spellPromptStage">
+                <div class="spell-meaning-big" id="spellMeaningBig">v. 拖延；耽搁</div>
+                <div class="spell-hint-line" id="spellHintLine"></div>
+              </div>
+            </div>
+
+            <div class="phonetic-bar">
+              <span class="phonetic-text" id="wPhonetic">/prəˈkræstɪneɪt/</span>
+              <span class="pos-pill" id="wPos">v.</span>
+              <div class="audio-controls">
+                <button class="audio-btn" id="btnSpeakNormal" type="button" title="标准原速朗读 (R)">
+                  <svg class="ico-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/></svg>
+                  <span>朗读</span>
+                </button>
+                <button class="audio-btn audio-btn-soft" id="btnSpeakSlow" type="button" title="0.72x 慢速拆解读音">
+                  <span>慢速 0.7x</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 模式 A：闪卡正面翻开按钮 -->
+          <div class="flashcard-reveal-wrap" id="flashcardFront">
+            <p class="recall-nudge">先闭眼回想 2 秒中文释义或用法（主动回忆可让记忆强度提升 3 倍）</p>
+            <button class="btn btn-primary btn-lg" id="btnRevealWord" type="button">查看释义与科学记忆法</button>
+          </div>
+
+          <!-- 模式 B / C：四选一选项网格 -->
+          <div class="options-grid hidden" id="vocabOptionsArea"></div>
+
+          <!-- 模式 D：拼写听写区 -->
+          <div class="spell-box hidden" id="spellArea">
+            <div class="spell-input-row">
+              <input type="text" id="spellInput" class="text-input spell-input" placeholder="输入英文拼写，按 Enter 核对..." autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" />
+              <button class="btn btn-primary" id="btnCheckSpell" type="button">核对拼写</button>
+            </div>
+            <div class="spell-tools-row">
+              <button class="action-chip" id="btnSpellHint" type="button">提示首尾字母</button>
+              <button class="action-chip" id="btnSpellGiveUp" type="button">直接看答案</button>
+            </div>
+            <div class="spell-diff hidden" id="spellDiffBox"></div>
+          </div>
+
+          <!-- 答案与四维科学记忆法详情面板 -->
+          <div class="word-details hidden" id="wordDetails">
+            <div class="result-banner hidden" id="vocabResultBanner"></div>
+
+            <!-- 核心释义 -->
+            <div class="meaning-block">
+              <span class="meaning-pos" id="wDetailPos">v.</span>
+              <span class="meaning-zh" id="wDetailMeaning">拖延；耽搁</span>
+            </div>
+
+            <!-- 科学记忆法双栏：词根解码 + 画面谐音钩子 -->
+            <div class="mnemonic-grid">
+              <div class="memo-box memo-etymology">
+                <div class="memo-head">
+                  <span class="memo-tag">词根词缀解码</span>
+                </div>
+                <div class="etym-formula" id="wEtymParts"></div>
+                <p class="memo-body" id="wEtymExplain"></p>
+                <div class="family-chips" id="wEtymFamily"></div>
+              </div>
+
+              <div class="memo-box memo-hook">
+                <div class="memo-head">
+                  <span class="memo-tag memo-tag-warm">画面 / 谐音联想记忆法</span>
+                </div>
+                <p class="memo-body memo-hook-text" id="wMnemonic"></p>
+                <div class="confusable-note" id="wConfusable"></div>
+              </div>
+            </div>
+
+            <!-- 高频搭配 + 双语语境例句 -->
+            <div class="context-section">
+              <div class="sec-label">高频地道搭配（组块记忆）</div>
+              <div class="collocation-row" id="wCollocations"></div>
+
+              <div class="sec-label" style="margin-top: 14px;">语境双语例句（点击可单独听原声）</div>
+              <div class="examples-list" id="wExamples"></div>
+            </div>
+
+            <!-- SM-2 艾宾浩斯遗忘曲线自评栏 -->
+            <div class="srs-panel" id="srsPanel">
+              <div class="srs-head">
+                <span class="srs-title">艾宾浩斯记忆自评 · 自动安排下次复习时间</span>
+                <span class="srs-meta" id="srsMetaInfo">当前熟悉度：新词</span>
+              </div>
+              <div class="srs-buttons" id="srsButtons">
+                <button class="srs-btn srs-again" data-grade="1" type="button">
+                  <strong>完全陌生</strong>
+                  <span id="srsInt1">本轮重现</span>
+                </button>
+                <button class="srs-btn srs-hard" data-grade="2" type="button">
+                  <strong>有点模糊</strong>
+                  <span id="srsInt2">1 天后</span>
+                </button>
+                <button class="srs-btn srs-good" data-grade="3" type="button">
+                  <strong>想起来了</strong>
+                  <span id="srsInt3">3 天后</span>
+                </button>
+                <button class="srs-btn srs-easy" data-grade="4" type="button">
+                  <strong>秒懂太熟</strong>
+                  <span id="srsInt4">7 天后</span>
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- 常驻个人笔记 & AI 助教追问区 -->
+          <div class="study-assist-box">
+            <div class="assist-row">
+              <input type="text" id="wordNoteInput" class="text-input" placeholder="记一句你自己的联想口诀或造句笔记..." />
+              <button class="btn btn-ghost" id="btnSaveWordNote" type="button">存笔记</button>
+            </div>
+            <div class="assist-row">
+              <input type="text" id="aiWordInput" class="text-input" placeholder="问 AI：这个词怎么造句 / 和近义词啥区别..." />
+              <button class="btn btn-primary-soft" id="btnAiWordAsk" type="button">问 AI</button>
+              <button class="btn btn-primary" id="btnAiWordDeep" type="button">AI 精讲</button>
+            </div>
+            <div class="ai-reply-box hidden" id="aiWordReply"></div>
+          </div>
+
+          <!-- 卡片底部控制栏 -->
+          <div class="card-footer">
+            <span class="shortcut-tip">快捷键：<kbd>Space</kbd> 翻卡 · <kbd>1</kbd>-<kbd>4</kbd> 评分/选项 · <kbd>R</kbd> 读音 · <kbd>Enter</kbd> 下一个</span>
+            <div class="footer-btns">
+              <button class="btn btn-ghost" id="btnSkipWord" type="button">换一词</button>
+              <button class="btn btn-primary" id="btnNextWord" type="button">下一个 →</button>
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ==================== 视图 2：地道口语 Studio ==================== -->
+      <section class="view-panel" id="view-speaking">
+        <div class="speaking-subbar">
+          <div class="seg-group" id="speakingSubTabs">
+            <button class="seg-btn active" data-sub="expressions">中式 vs 地道表达</button>
+            <button class="seg-btn" data-sub="dialogues">场景实战跟读</button>
+            <button class="seg-btn" data-sub="aichat">AI 口语陪练</button>
+          </div>
+          <div class="speaking-tip-inline" id="speechSupportStatus">支持美音/英音朗读与麦克风跟读评测</div>
+        </div>
+
+        <!-- 子面板 A：中式 vs 地道口语表达 -->
+        <div class="sub-panel active" id="sub-expressions">
+          <div class="control-bar compact-bar">
+            <div class="unit-pills" id="spokenCatPills">
+              <button class="unit-pill active" data-scat="all">全部场景</button>
+              <button class="unit-pill" data-scat="greeting">日常寒暄</button>
+              <button class="unit-pill" data-scat="dining">点餐出行</button>
+              <button class="unit-pill" data-scat="work">职场/校园</button>
+              <button class="unit-pill" data-scat="emotion">情绪表达</button>
+              <button class="unit-pill" data-scat="slang">美剧俚语</button>
+              <button class="unit-pill" data-scat="connector">万能过渡词</button>
+            </div>
+          </div>
+
+          <div class="spoken-grid" id="spokenGrid"></div>
+        </div>
+
+        <!-- 子面板 B：场景实战对话与影子跟读 -->
+        <div class="sub-panel" id="sub-dialogues">
+          <div class="dialogue-layout">
+            <aside class="card dialogue-sidebar">
+              <div class="sec-label" style="margin-bottom: 10px;">选择实战情景（大一校园 / 四级口语 / 生活）</div>
+              <div class="dialogue-list" id="dialogueList"></div>
+            </aside>
+
+            <div class="card dialogue-stage">
+              <div class="dialogue-head">
+                <div>
+                  <h2 class="section-title" id="dlgTitle">加载中...</h2>
+                  <p class="section-desc" id="dlgDesc" style="margin-bottom: 0;"></p>
+                </div>
+                <span class="badge badge-primary" id="dlgSceneBadge">场景</span>
+              </div>
+
+              <div class="dialogue-toolbar">
+                <button class="btn btn-primary" id="btnPlayDialogue" type="button">▶ 整段连播</button>
+                <button class="btn btn-ghost hidden" id="btnStopDialogue" type="button">■ 停止播放</button>
+                <label class="switch-label">
+                  <input type="checkbox" id="chkDlgSlow" />
+                  <span>慢速 0.75x</span>
+                </label>
+                <label class="switch-label">
+                  <input type="checkbox" id="chkRoleplay" />
+                  <span>角色扮演（遮挡我的台词）</span>
+                </label>
+                <label class="switch-label">
+                  <input type="checkbox" id="chkHideZh" />
+                  <span>盲听（隐藏中文）</span>
+                </label>
+              </div>
+
+              <!-- 录音自检工具条（兼容手机 Safari / Chrome 回放对比） -->
+              <div class="recorder-strip" id="recorderStrip">
+                <div class="rec-info">
+                  <strong>影子跟读自听录音机</strong>
+                  <span id="recStatusText">录下你的跟读，和标准读音对比纠正口音</span>
+                </div>
+                <div class="rec-controls">
+                  <button class="btn btn-primary-soft" id="btnRecToggle" type="button">● 开始录音</button>
+                  <audio id="recAudioPlayer" controls class="rec-player hidden"></audio>
+                </div>
+              </div>
+
+              <!-- 实时跟读评分反馈卡片 -->
+              <div class="shadow-eval-box hidden" id="shadowEvalBox">
+                <div class="shadow-eval-head">
+                  <strong id="shadowEvalTitle">语音跟读评测</strong>
+                  <span class="badge badge-primary" id="shadowEvalScore">--%</span>
+                </div>
+                <div class="shadow-eval-target" id="shadowEvalTarget"></div>
+                <div class="shadow-eval-heard" id="shadowEvalHeard"></div>
+              </div>
+
+              <div class="dialogue-lines" id="dialogueLines"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 子面板 C：AI 自由口语陪练 -->
+        <div class="sub-panel" id="sub-aichat">
+          <div class="card chat-card">
+            <div class="chat-header">
+              <div>
+                <h2 class="section-title" style="margin-bottom: 4px;">AI 情景口语陪练（带地道润色点评）</h2>
+                <p class="section-desc" style="margin-bottom: 0;">大胆开口说英文！每轮回复都会附带「地道表达润色」——无 API Key 时自动启用离线情景演练模式。</p>
+              </div>
+              <div class="chat-header-controls">
+                <select id="chatScenarioSelect" class="select-input">
+                  <option value="cet4">四级口语考官模拟（大一推荐）</option>
+                  <option value="campus">大学外教自由聊天</option>
+                  <option value="coffee">咖啡馆点单与闲聊</option>
+                  <option value="travel">海外机场与酒店实战</option>
+                  <option value="slang">美剧日常轻松聊天</option>
+                </select>
+                <label class="switch-label">
+                  <input type="checkbox" id="chkChatAutoSpeak" checked />
+                  <span>自动朗读回复</span>
+                </label>
+                <button class="btn btn-ghost" id="btnResetChat" type="button">重开对话</button>
+              </div>
+            </div>
+
+            <div class="chat-messages" id="chatMessages"></div>
+
+            <div class="chat-suggestions" id="chatSuggestions"></div>
+
+            <div class="chat-input-bar">
+              <button class="btn btn-primary-soft" id="btnChatMic" type="button" title="按住或点击用英文说话">🎙️ 语音说</button>
+              <input type="text" id="chatInput" class="text-input" placeholder="用英语回复（可先试简单句，系统会帮你润色成母语者表达）..." />
+              <button class="btn btn-primary" id="btnChatSend" type="button">发送</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 3：综合限时测验 ==================== -->
+      <section class="view-panel" id="view-quiz">
+        <div class="card quiz-setup-card" id="quizSetupCard">
+          <h2 class="section-title">英语综合限时测验（大一四六级 + 口语）</h2>
+          <p class="section-desc">从词汇库与地道口语库动态抽题，检验主动回忆与真实语境辨析，做错的词自动进入你的难词本并缩短复习间隔。</p>
+
+          <div class="quiz-options-grid">
+            <div class="field">
+              <label for="quizScope">测验专项范围</label>
+              <select id="quizScope" class="select-input">
+                <option value="mixed">综合全能测验（词汇 + 听音 + 口语）</option>
+                <option value="cet4">四级核心词汇专测 (CET-4)</option>
+                <option value="cet6">六级进阶词汇专测 (CET-6)</option>
+                <option value="listen">听音辨义专项挑战（磨耳朵）</option>
+                <option value="spoken">地道口语情景应答（告别中式英语）</option>
+                <option value="hard">难词本清零专测</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="quizCount">题量与时长</label>
+              <select id="quizCount" class="select-input">
+                <option value="5">5 题快测（5 分钟）</option>
+                <option value="10" selected>10 题标准（10 分钟）</option>
+                <option value="15">15 题强化（15 分钟）</option>
+              </select>
+            </div>
+          </div>
+
+          <button class="btn btn-primary btn-lg" id="btnStartQuiz" type="button">开始限时测验</button>
+        </div>
+
+        <!-- 测验进行中 -->
+        <div class="card quiz-running hidden" id="quizRunningCard">
+          <div class="quiz-topbar">
+            <strong id="quizProgressText">第 1 / 10 题</strong>
+            <span class="quiz-timer" id="quizTimer">10:00</span>
+            <button class="btn btn-danger-outline" id="btnSubmitQuiz" type="button">提前交卷</button>
+          </div>
+
+          <div class="quiz-prompt-box" id="quizPromptBox">
+            <span class="badge badge-soft" id="quizTypeBadge">词义辨析</span>
+            <div class="quiz-prompt-text" id="quizPromptText"></div>
+            <button class="audio-btn hidden" id="btnQuizAudio" type="button">🔊 播放本题读音</button>
+          </div>
+
+          <div class="options-grid" id="quizOptions"></div>
+
+          <div class="quiz-nav-row">
+            <button class="btn btn-ghost" id="btnQuizPrev" type="button">上一题</button>
+            <div class="quiz-dots" id="quizDots"></div>
+            <button class="btn btn-primary" id="btnQuizNext" type="button">下一题</button>
+          </div>
+        </div>
+
+        <!-- 测验成绩单 -->
+        <div class="card quiz-result hidden" id="quizResultCard">
+          <div class="score-hero">
+            <div class="score-circle" id="quizScoreNum">0</div>
+            <div>
+              <h3 id="quizScoreTitle">测验完成</h3>
+              <p class="section-desc" id="quizScoreSub" style="margin-bottom: 0;"></p>
+            </div>
+            <button class="btn btn-primary" id="btnRestartQuiz" type="button">再来一套</button>
+          </div>
+          <div class="breakdown-list" id="quizBreakdown"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 4：词本、记忆曲线与科学宝典 ==================== -->
+      <section class="view-panel" id="view-notebook">
+        <div class="review-toolbar">
+          <div class="seg-group" id="notebookTabGroup">
+            <button class="seg-btn active" data-ntab="hard">难词本 (<span id="nbHardCount">0</span>)</button>
+            <button class="seg-btn" data-ntab="fav">收藏夹 (<span id="nbFavCount">0</span>)</button>
+            <button class="seg-btn" data-ntab="stats">记忆曲线</button>
+            <button class="seg-btn" data-ntab="guides">科学方法宝典</button>
+          </div>
+          <div class="review-actions" id="notebookListActions">
+            <button class="btn btn-primary" id="btnDrillHard" type="button">一键专攻难词</button>
+            <button class="btn btn-primary-soft" id="btnExportMd" type="button">导出复习讲义 (.md)</button>
+          </div>
+        </div>
+
+        <!-- 难词/收藏列表 -->
+        <div id="notebookListPanel">
+          <div class="review-grid" id="notebookList"></div>
+        </div>
+
+        <!-- 记忆曲线与大一四六级备考进度 -->
+        <div class="hidden" id="notebookStatsPanel">
+          <div class="analytics-grid">
+            <div class="card analytics-card">
+              <h3>大一英语成长路线与掌握分布</h3>
+              <p class="section-desc" id="stageAdviceText">阶段目标：大一打基础 · 首战稳过四级 (CET-4)</p>
+              <div class="mastery-bar" id="masteryStackBar"></div>
+              <div class="mastery-legend" id="masteryLegend"></div>
+            </div>
+
+            <div class="card analytics-card">
+              <h3>艾宾浩斯 · 未来 7 天复习负荷预测</h3>
+              <p class="section-desc">按你当前每个词的记忆衰减时间推算，提前看清哪天复习量最大。</p>
+              <div class="bar-chart" id="forecastChart"></div>
+            </div>
+
+            <div class="card analytics-card">
+              <h3>近 7 天学习打卡记录</h3>
+              <p class="section-desc">每天坚持 10–15 分钟，比考前突击记忆留存率高 4 倍。</p>
+              <div class="bar-chart" id="historyChart"></div>
+            </div>
+
+            <div class="card analytics-card">
+              <h3>各分类掌握雷达</h3>
+              <p class="section-desc">一目了然看清你在四级、六级、口语与易混词上的进度。</p>
+              <div class="cat-progress-list" id="catProgressList"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 科学记忆法、词根、连读与时态速查宝典 -->
+        <div class="hidden" id="notebookGuidesPanel">
+          <div class="seg-group" id="guideSubTabs" style="margin-bottom: 14px;">
+            <button class="seg-btn active" data-guide="methods">5 大科学背词法</button>
+            <button class="seg-btn" data-guide="roots">高频词根词缀表</button>
+            <button class="seg-btn" data-guide="phonetics">美式连读弱读规律</button>
+            <button class="seg-btn" data-guide="tenses">8 大核心时态速查</button>
+          </div>
+          <div id="guideContent"></div>
+        </div>
+      </section>
+
+      <!-- ==================== 视图 5：同步、GitHub 云端与设置 ==================== -->
+      <section class="view-panel" id="view-sync">
+        <div class="sync-grid">
+          <!-- 卡片 1：在线词库同步与扩展 -->
+          <div class="card sync-card">
+            <h3>1. 离线 + 联网同步在线词库</h3>
+            <p class="section-desc">
+              无网时内置词库、口语与测验照常秒开；联网时一键拉取最新四六级/口语扩充词包，自动去重合并到本地，下次断网永久可用。
+            </p>
+            <div class="info-kv">
+              <div><span>词库版本：</span><strong id="syncVersion">--</strong></div>
+              <div><span>本地总词量：</span><strong id="syncWordCount">--</strong></div>
+              <div><span>地道口语与对话：</span><strong id="syncSpokenCount">--</strong></div>
+              <div><span>上次同步：</span><strong id="syncLastTime">尚未同步</strong></div>
+            </div>
+            <div class="field">
+              <label for="remotePackUrl">在线词包 JSON 地址（默认对接本仓库 GitHub Pages）</label>
+              <input type="text" id="remotePackUrl" class="text-input" placeholder="./remote_pack_sample.json" />
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnPullPack" type="button">立即联网同步词包</button>
+              <button class="btn btn-primary-soft" id="btnAiExpandWords" type="button">AI 联网扩充 5 个四级词</button>
+            </div>
+            <div class="sync-log" id="syncPackLog"></div>
+          </div>
+
+          <!-- 卡片 2：GitHub 跨设备进度云同步 + 手机安装指南 -->
+          <div class="card sync-card">
+            <h3>2. GitHub 跨设备云同步 & 手机安装</h3>
+            <p class="section-desc">
+              可选连接你的 GitHub 私有 Gist，把<strong>艾宾浩斯复习进度、难词本、收藏、打卡与自定义词库</strong>在手机和电脑间一键同步（密钥仅存本机浏览器）。
+            </p>
+            <div class="field">
+              <label for="ghTokenInput">GitHub Personal Access Token（需勾选 gist 权限）</label>
+              <input type="password" id="ghTokenInput" class="text-input" placeholder="ghp_... 或 github_pat_..." />
+            </div>
+            <div class="field">
+              <label for="ghGistIdInput">Gist ID（首次上传自动创建，换设备粘贴同一 ID 即可拉取）</label>
+              <input type="text" id="ghGistIdInput" class="text-input" placeholder="留空则首次推送时自动生成私有 Gist" />
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnGhPush" type="button">上传进度到 GitHub</button>
+              <button class="btn btn-primary-soft" id="btnGhPull" type="button">从 GitHub 拉取进度</button>
+              <button class="btn btn-ghost" id="btnGhSave" type="button">保存配置</button>
+            </div>
+            <div class="sync-log" id="ghSyncLog"></div>
+
+            <div class="pwa-guide-box">
+              <strong>手机桌面一键安装（类原生 App 体验）</strong>
+              <ul>
+                <li><strong>iPhone (Safari)</strong>：打开网址 → 点底部「分享」→「添加到主屏幕」</li>
+                <li><strong>Android (Chrome / Edge)</strong>：点右上角菜单 →「安装应用 / 添加到主屏幕」</li>
+              </ul>
+            </div>
+          </div>
+
+          <!-- 卡片 3：语音朗读与大一学习计划 -->
+          <div class="card sync-card">
+            <h3>3. 学习目标与语音朗读偏好</h3>
+            <p class="section-desc">根据你的大一备考节奏定制每日任务量与标准英/美发音引擎。</p>
+            <div class="field">
+              <label for="studyStageSelect">当前备考阶段</label>
+              <select id="studyStageSelect" class="select-input">
+                <option value="freshman-cet4">大一打基础 · 首战稳过四级 (CET-4)</option>
+                <option value="cet4-sprint">四级考前冲刺 · 高频词汇与口语</option>
+                <option value="cet6-advance">四级已稳 · 冲刺六级与地道交流</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="dailyGoalSelect">每日背词目标</label>
+              <select id="dailyGoalSelect" class="select-input">
+                <option value="10">10 词 / 天（轻松坚持，约 6 分钟）</option>
+                <option value="20" selected>20 词 / 天（大一推荐，约 12 分钟）</option>
+                <option value="30">30 词 / 天（高效冲刺，约 18 分钟）</option>
+                <option value="50">50 词 / 天（高强度集训）</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="speechRateRange">标准朗读语速：<strong id="speechRateVal">0.95x</strong></label>
+              <input type="range" id="speechRateRange" min="0.65" max="1.20" step="0.05" value="0.95" class="range-input" />
+            </div>
+            <div class="field">
+              <label for="voiceSelect">设备发音人（自动优选自然女声/男声）</label>
+              <select id="voiceSelect" class="select-input">
+                <option value="auto">自动优选当前口音最佳语音</option>
+              </select>
+            </div>
+            <div class="btn-row">
+              <button class="btn btn-primary-soft" id="btnTestVoice" type="button">🔊 试听当前读音</button>
+            </div>
+          </div>
+
+          <!-- 卡片 4：联网 AI 助教配置 & 本地数据备份 -->
+          <div class="card sync-card">
+            <h3>4. 联网 AI 助教与数据备份</h3>
+            <p class="section-desc">
+              支持 <strong>Google Gemini</strong>（可复用你高数台同一个 Key）、通义千问或 OpenAI 兼容接口，用于定制记忆法、口语陪练润色与智能扩词。
+            </p>
+            <div class="btn-row" id="aiPresetRow" style="margin-bottom: 10px;">
+              <button class="action-chip" type="button" data-preset="gemini">Google Gemini（推荐）</button>
+              <button class="action-chip" type="button" data-preset="qwen">通义千问</button>
+              <button class="action-chip" type="button" data-preset="custom">自定义</button>
+            </div>
+            <div class="field">
+              <label for="aiBaseUrl">API Base URL</label>
+              <input type="text" id="aiBaseUrl" class="text-input" placeholder="https://generativelanguage.googleapis.com/v1beta" />
+            </div>
+            <div class="field">
+              <label for="aiModel">模型名称</label>
+              <input type="text" id="aiModel" class="text-input" placeholder="gemini-2.5-flash（点下方可自动实测可用模型）" />
+            </div>
+            <div class="field">
+              <label for="aiApiKey">API Key</label>
+              <input type="password" id="aiApiKey" class="text-input" placeholder="AIza... 或 sk-..." />
+            </div>
+            <div class="btn-row" style="margin-bottom: 10px;">
+              <button class="btn btn-primary" id="btnSaveAi" type="button">保存 AI 配置</button>
+              <button class="btn btn-primary-soft" id="btnDetectModel" type="button">自动检测可用模型</button>
+              <button class="btn btn-ghost" id="btnClearAi" type="button">清空</button>
+            </div>
+            <div class="sync-log" id="aiTestLog"></div>
+
+            <div class="divider-line"></div>
+            <div class="btn-row">
+              <button class="btn btn-ghost" id="btnExportJson" type="button">导出全部备份 (JSON)</button>
+              <label class="btn btn-ghost file-btn">
+                导入备份 (JSON)
+                <input type="file" id="inputImportJson" accept=".json" hidden />
+              </label>
+              <button class="btn btn-danger-outline" id="btnResetStats" type="button">重置打卡统计</button>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 联网查词 & 一键入库弹窗 -->
+  <div class="modal-backdrop hidden" id="dictModal" role="dialog" aria-modal="true" aria-labelledby="dictModalTitle">
+    <div class="modal-card">
+      <div class="modal-head">
+        <h3 id="dictModalTitle">在线查词 · 一键加入你的艾宾浩斯词库</h3>
+        <button class="icon-close" id="btnCloseDict" type="button" aria-label="关闭">✕</button>
+      </div>
+      <div class="assist-row" style="margin-top: 0;">
+        <input type="text" id="dictSearchInput" class="text-input" placeholder="输入任意英文单词（如 resilient、elaborate）..." />
+        <button class="btn btn-primary" id="btnDictLookup" type="button">查询</button>
+      </div>
+      <div class="dict-result" id="dictResult">
+        <p class="section-desc" style="margin: 12px 0 0;">先检索你的离线词库；若没有，联网自动抓取国际音标、真人口音音频、释义与例句，并支持一键存为离线复习卡片。</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- 轻提示容器 -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <!-- 手机端类原生底部 Tab Bar（大拇指单手直达） -->
+  <nav class="mobile-tabbar" id="mobileTabbar" aria-label="手机底部导航">
+    <button class="m-tab active" data-view="vocab" type="button">
+      <svg class="m-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      <span>背词</span>
+    </button>
+    <button class="m-tab" data-view="speaking" type="button">
+      <svg class="m-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>
+      <span>口语</span>
+    </button>
+    <button class="m-tab" data-view="quiz" type="button">
+      <svg class="m-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+      <span>测验</span>
+    </button>
+    <button class="m-tab" data-view="notebook" type="button">
+      <svg class="m-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+      <span>词本</span>
+      <span class="m-badge hidden" id="hardBadgeMobile">0</span>
+    </button>
+    <button class="m-tab" data-view="sync" type="button">
+      <svg class="m-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      <span>同步</span>
+    </button>
+  </nav>
+
+  <script src="data.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

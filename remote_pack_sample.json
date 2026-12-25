@@ -1,0 +1,357 @@
+{
+  "version": "2026.12.25-cet4-online-r1",
+  "packName": "大一四级高频核心 · 在线扩充包 #1",
+  "updatedAt": "2026-12-25",
+  "words": [
+    {
+      "id": "on-cet4-acquire",
+      "word": "acquire",
+      "phoneticUS": "/əˈkwaɪər/",
+      "phoneticUK": "/əˈkwaɪə/",
+      "pos": "v.",
+      "meaning": "获得；学到（技能、知识、习惯）",
+      "category": "cet4",
+      "level": "四级必考",
+      "etymology": {
+        "parts": "ac- (加强) + quir- (寻求，同 require/inquire)",
+        "explain": "努力寻求并最终拿到手 → 通过后天学习或努力“获得”。",
+        "family": ["acquisition (n. 获得；习得)", "language acquisition (语言习得)"]
+      },
+      "mnemonic": "词根串烧：quir = 寻/求 → require（一再求=要求）、inquire（往里求=打听）、acquire（求到手=学到/获得）！",
+      "collocations": [
+        { "en": "acquire a new skill", "zh": "习得一项新技能" },
+        { "en": "acquire knowledge", "zh": "获取知识" },
+        { "en": "second language acquisition", "zh": "第二语言习得" }
+      ],
+      "examples": [
+        { "en": "It takes consistent practice to acquire natural spoken English.", "zh": "要习得自然的英语口语需要持续不断的练习。" },
+        { "en": "During freshman year, I hope to acquire strong study habits.", "zh": "大一这一年，我希望能养成扎实的学习习惯。" }
+      ],
+      "confusable": "辨析：四级高频！get 偏口语随手拿到；acquire 专指经过努力慢慢“习得技能、知识、口音或习惯”。"
+    },
+    {
+      "id": "on-cet4-essential",
+      "word": "essential",
+      "phoneticUS": "/ɪˈsenʃl/",
+      "phoneticUK": "/ɪˈsenʃl/",
+      "pos": "adj. / n.",
+      "meaning": "必不可少的；本质的；必需品",
+      "category": "cet4",
+      "level": "四级必考",
+      "etymology": {
+        "parts": "ess- (存在，本质，同 essence) + -ential",
+        "explain": "关乎事物最核心“本质存在”的 → 极其重要、必不可少的。",
+        "family": ["essence (n. 本质；精华)", "essentially (adv. 本质上)"]
+      },
+      "mnemonic": "作文提分神词：四级作文别总写 very important！直接升级成 It is essential to...（……至关重要）！",
+      "collocations": [
+        { "en": "play an essential role", "zh": "起着至关重要的作用" },
+        { "en": "daily essentials", "zh": "日常必需品" },
+        { "en": "essential vocabulary", "zh": "核心必备词汇" }
+      ],
+      "examples": [
+        { "en": "Listening every day is essential for passing CET-4.", "zh": "每天练听力对于通过四级考试至关重要。" },
+        { "en": "Pack only the essentials for our weekend trip.", "zh": "周末短途游只带必需品就行。" }
+      ],
+      "confusable": "辨析：important 是一般重要；essential / vital / crucial 程度更强，是四六级写作黄金替换词。"
+    },
+    {
+      "id": "on-cet4-efficient",
+      "word": "efficient",
+      "phoneticUS": "/ɪˈfɪʃnt/",
+      "phoneticUK": "/ɪˈfɪʃnt/",
+      "pos": "adj.",
+      "meaning": "高效率的；省时省力的",
+      "category": "cet4",
+      "level": "四级必考",
+      "etymology": {
+        "parts": "ef- (出) + fic- (做) + -ient",
+        "explain": "用很少的投入就能做出很大产出 → 高效的。",
+        "family": ["efficiency (n. 效率)", "inefficient (adj. 低效的)"]
+      },
+      "mnemonic": "对比秒记：effective = 有效果的（管用不管快慢）；efficient = 高效率的（又快又省力）！",
+      "collocations": [
+        { "en": "an efficient way to study", "zh": "高效的学习方法" },
+        { "en": "improve efficiency", "zh": "提高效率" },
+        { "en": "energy-efficient", "zh": "节能高效的" }
+      ],
+      "examples": [
+        { "en": "Spaced repetition is one of the most efficient ways to memorize words.", "zh": "间隔重复法是最有效的背单词方式之一。" },
+        { "en": "Reviewing mistakes right away makes your study much more efficient.", "zh": "及时复盘错题能让你的学习效率高得多。" }
+      ],
+      "confusable": "辨析：四级完形常考！effective（有效管用）vs efficient（高效不浪费时间资源）。"
+    },
+    {
+      "id": "on-cet4-consistent",
+      "word": "consistent",
+      "phoneticUS": "/kənˈsɪstənt/",
+      "phoneticUK": "/kənˈsɪstənt/",
+      "pos": "adj.",
+      "meaning": "始终如一的；持续坚持的；一致的",
+      "category": "cet4",
+      "level": "四级必考",
+      "etymology": {
+        "parts": "con- (共同) + sist- (站立，同 insist / persist) + -ent",
+        "explain": "始终稳稳“站在一起”不摇摆 → 持续稳定的、前后一致的。",
+        "family": ["consistency (n. 坚持；一致性)", "consistently (adv. 一贯地)"]
+      },
+      "mnemonic": "词根串记：sist = 站 → insist（站在里面=坚持主张）、persist（一直站着=坚持不懈）、consistent（稳稳站住=持续稳定）！",
+      "collocations": [
+        { "en": "consistent effort", "zh": "持之以恒的努力" },
+        { "en": "be consistent with", "zh": "与……保持一致" },
+        { "en": "stay consistent", "zh": "保持稳定坚持" }
+      ],
+      "examples": [
+        { "en": "Staying consistent for 15 minutes a day beats cramming before an exam.", "zh": "每天坚持15分钟完胜考前临时抱佛脚。" },
+        { "en": "Her test scores have shown consistent improvement all semester.", "zh": "她整个学期的测试成绩一直在稳步提升。" }
+      ],
+      "confusable": "辨析：continuous 指物理时间“不间断地连续（如下雨三小时）”；consistent 指“规律稳定、不三天打鱼两天晒网”。"
+    },
+    {
+      "id": "on-cet4-enhance",
+      "word": "enhance",
+      "phoneticUS": "/ɪnˈhæns/",
+      "phoneticUK": "/ɪnˈhɑːns/",
+      "pos": "v.",
+      "meaning": "提高；增强；提升（品质、能力、体验）",
+      "category": "cet4",
+      "level": "四级必考",
+      "etymology": {
+        "parts": "en- (使) + hance (高，来自拉丁语 altus 高)",
+        "explain": "把原本不错的水平再“拔高一层” → 提升、增强。",
+        "family": ["enhancement (n. 增强；提升)"]
+      },
+      "mnemonic": "四级写作万能替换词：别只会写 improve！说提升技能/记忆力/体验，用 enhance 瞬间加分！",
+      "collocations": [
+        { "en": "enhance memory retention", "zh": "增强记忆留存" },
+        { "en": "enhance spoken fluency", "zh": "提升口语流利度" },
+        { "en": "enhance user experience", "zh": "提升用户体验" }
+      ],
+      "examples": [
+        { "en": "Reading out loud can significantly enhance your pronunciation.", "zh": "大声朗读能显著提升你的发音水平。" },
+        { "en": "Good visuals enhance the joy of daily learning.", "zh": "美观的视觉设计能提升每天学习的愉悦感。" }
+      ],
+      "confusable": "辨析：improve 可用于把差的变好；enhance 多用于把“原本已有基础的事物”进一步提质增色。"
+    },
+    {
+      "id": "on-cet4-crucial",
+      "word": "crucial",
+      "phoneticUS": "/ˈkruːʃl/",
+      "phoneticUK": "/ˈkruːʃl/",
+      "pos": "adj.",
+      "meaning": "至关重要的；决定性的",
+      "category": "cet4",
+      "level": "四级必考",
+      "etymology": {
+        "parts": "crux (拉丁语：十字路口) + -ial",
+        "explain": "站在决定命运的“十字路口”上 → 关键的、决定成败的。",
+        "family": ["crucially (adv. 关键地)"]
+      },
+      "mnemonic": "画面联想：crux = 十字路口（同 cross）→ 人生岔路口做出的决定，就是 crucial decision（决定性选择）！",
+      "collocations": [
+        { "en": "a crucial step", "zh": "关键一步" },
+        { "en": "play a crucial role in", "zh": "在……中起关键作用" },
+        { "en": "crucial moment", "zh": "关键时刻" }
+      ],
+      "examples": [
+        { "en": "Freshman year is a crucial stage for building a solid English foundation.", "zh": "大一是打牢英语基础的关键阶段。" },
+        { "en": "Vocabulary plays a crucial role in reading comprehension.", "zh": "词汇量在阅读理解中起着决定性作用。" }
+      ],
+      "confusable": "辨析：四六级阅读理解最爱考 crucial / vital / critical 这组“极其关键”的同义替换！"
+    },
+    {
+      "id": "on-cet4-potential",
+      "word": "potential",
+      "phoneticUS": "/pəˈtenʃl/",
+      "phoneticUK": "/pəˈtenʃl/",
+      "pos": "adj. / n.",
+      "meaning": "潜在的；潜力；潜能",
+      "category": "cet4",
+      "level": "四级必考",
+      "etymology": {
+        "parts": "pot- (力量、能力，同 power) + -ential",
+        "explain": "藏在体内还没完全释放出来的“力量” → 潜能、潜在的。",
+        "family": ["potentially (adv. 潜在地)", "unlock one’s potential (释放潜能)"]
+      },
+      "mnemonic": "谐音联想：“破天秀” → 藏着破天而出的实力 = 潜力（potential）！",
+      "collocations": [
+        { "en": "reach your full potential", "zh": "发挥你的全部潜能" },
+        { "en": "potential risk", "zh": "潜在风险" },
+        { "en": "have great potential", "zh": "大有潜力" }
+      ],
+      "examples": [
+        { "en": "Every learner has the potential to speak English with confidence.", "zh": "每个学习者都有自信开口说英语的潜力。" },
+        { "en": "Let’s discuss the potential challenges before we start.", "zh": "开始前我们先讨论下可能遇到的潜在挑战。" }
+      ],
+      "confusable": "辨析：既可作形容词（potential problems 潜在问题），又可作不可数名词（great potential 巨大潜力）。"
+    },
+    {
+      "id": "on-cet4-context",
+      "word": "context",
+      "phoneticUS": "/ˈkɑːntekst/",
+      "phoneticUK": "/ˈkɒntekst/",
+      "pos": "n.",
+      "meaning": "语境；上下文；背景环境",
+      "category": "cet4",
+      "level": "四级必考",
+      "etymology": {
+        "parts": "con- (一起) + text (编织、文本)",
+        "explain": "跟一句话“编织在一起”的前后文和场景 → 语境、背景。",
+        "family": ["contextual (adj. 语境的)", "out of context (断章取义)"]
+      },
+      "mnemonic": "词根直记：con（一起）+ text（课文）→ 放在整段话和真实场景里一起记，就是“语境背词（learn in context）”！",
+      "collocations": [
+        { "en": "learn words in context", "zh": "在语境中背单词" },
+        { "en": "taken out of context", "zh": "被断章取义" },
+        { "en": "cultural context", "zh": "文化背景" }
+      ],
+      "examples": [
+        { "en": "You can often guess a new word’s meaning from the context.", "zh": "你通常能根据上下文语境猜出生词的意思。" },
+        { "en": "Memorizing words in context makes them stick much longer.", "zh": "结合语境记单词会记得牢得多。" }
+      ],
+      "confusable": "辨析：content 是“内容/目录”；context 是“上下文语境/背景”，别看走眼！"
+    },
+    {
+      "id": "on-cet6-serendipity",
+      "word": "serendipity",
+      "phoneticUS": "/ˌserənˈdɪpəti/",
+      "phoneticUK": "/ˌserənˈdɪpəti/",
+      "pos": "n.",
+      "meaning": "不期而遇的美好；意外之喜",
+      "category": "media",
+      "level": "进阶加分",
+      "etymology": {
+        "parts": "源自古童话《锡兰三王子》(Serendip)",
+        "explain": "故事里的三位王子总在旅途中意外发现意想不到的宝藏 → 意外的幸运发现。",
+        "family": ["serendipitous (adj. 机缘巧合的)"]
+      },
+      "mnemonic": "被评为英语最美单词之一！谐音“色润地皮踢” → 随便逛街踢到宝，不期而遇的小确幸！",
+      "collocations": [
+        { "en": "pure serendipity", "zh": "纯粹的意外之喜" },
+        { "en": "a moment of serendipity", "zh": "一段美好的偶遇" }
+      ],
+      "examples": [
+        { "en": "Finding that hidden cozy bookstore was pure serendipity.", "zh": "无意中发现那家隐秘的温馨书店真是意外之喜。" },
+        { "en": "Life is full of little moments of serendipity if you stay curious.", "zh": "只要保持好奇心，生活到处都是不期而遇的惊喜。" }
+      ],
+      "confusable": "辨析：luck 是普通“好运”；serendipity 特指“没刻意找却撞上的浪漫惊喜”。"
+    },
+    {
+      "id": "on-cet6-momentum",
+      "word": "momentum",
+      "phoneticUS": "/moʊˈmentəm/",
+      "phoneticUK": "/məˈmentəm/",
+      "pos": "n.",
+      "meaning": "势头；冲劲；动量",
+      "category": "cet6",
+      "level": "六级高频",
+      "etymology": {
+        "parts": "mov- (移动，同 move) + -mentum",
+        "explain": "物体滚起来之后产生的“惯性冲劲” → 势头、良好节奏。",
+        "family": ["gain momentum (势头渐强)", "keep the momentum going (保持势头)"]
+      },
+      "mnemonic": "物理里的“动量”！滚雪球一旦滚起来就有 momentum（惯性冲劲），学习打卡连胜就是建立 momentum！",
+      "collocations": [
+        { "en": "build momentum", "zh": "积累势头" },
+        { "en": "keep the momentum going", "zh": "把这股好势头保持下去" },
+        { "en": "lose momentum", "zh": "泄气/失去冲劲" }
+      ],
+      "examples": [
+        { "en": "Once you study five days in a row, you build real momentum.", "zh": "只要连续学满五天，你就会拥有真正的惯性势头。" },
+        { "en": "The campus club is gaining strong momentum this semester.", "zh": "这学期这个校园社团发展势头正猛。" }
+      ],
+      "confusable": "辨析：motivation 是“一开始的干劲”；momentum 是“坚持起来之后推着你往前走的惯性”。"
+    },
+    {
+      "id": "on-cet6-articulate",
+      "word": "articulate",
+      "phoneticUS": "/ɑːrˈtɪkjəleɪt/",
+      "phoneticUK": "/ɑːˈtɪkjʊleɪt/",
+      "pos": "v. / adj.",
+      "meaning": "清晰表达；口齿伶俐善于表达的",
+      "category": "cet6",
+      "level": "六级高频",
+      "etymology": {
+        "parts": "articul- (关节、连接点) + -ate",
+        "explain": "把想法像关节一样“清晰有条理地衔接说出” → 清楚阐述、表达力强。",
+        "family": ["articulation (n. 清晰发音；阐述)"]
+      },
+      "mnemonic": "词根联想：article（文章）同源 → 能把脑子里的想法像写好文章一样清楚讲出来！",
+      "collocations": [
+        { "en": "articulate your ideas clearly", "zh": "清晰地阐述你的观点" },
+        { "en": "an articulate speaker", "zh": "表达极清晰流利的发言者" }
+      ],
+      "examples": [
+        { "en": "It takes practice to articulate complex feelings in a second language.", "zh": "用第二语言清晰表达复杂情绪是需要练习的。" },
+        { "en": "She is remarkably articulate during Q&A sessions.", "zh": "她在问答环节表达得极其条理清晰。" }
+      ],
+      "confusable": "辨析：作动词读 /ɑːrˈtɪkjəleɪt/（清晰表达）；作形容词尾音弱读 /ɑːrˈtɪkjələt/（善于表达的）。"
+    },
+    {
+      "id": "on-cet4-burnout",
+      "word": "burnout",
+      "phoneticUS": "/ˈbɜːrnaʊt/",
+      "phoneticUK": "/ˈbɜːnaʊt/",
+      "pos": "n.",
+      "meaning": "倦怠；身心透支",
+      "category": "daily",
+      "level": "高频实用",
+      "etymology": {
+        "parts": "burn (燃烧) + out (彻底耗尽)",
+        "explain": "像蜡烛一样“彻底烧干耗尽” → 长期高压导致的身心俱疲与倦怠。",
+        "family": ["burnt out (adj. 精力耗尽的)"]
+      },
+      "mnemonic": "画面秒记：burn（燃）+ out（烧尽）→ 期末周连轴刷题把自己燃尽了 = 倦怠透支！",
+      "collocations": [
+        { "en": "avoid burnout", "zh": "避免过度透支倦怠" },
+        { "en": "feel burnt out", "zh": "觉得自己快燃尽了" }
+      ],
+      "examples": [
+        { "en": "Short daily sessions help you make progress without burnout.", "zh": "每天短时间坚持能让你稳步进步，又不会透支倦怠。" },
+        { "en": "Taking weekends off is the best cure for exam burnout.", "zh": "周末彻底放空休息是缓解考试倦怠的良药。" }
+      ],
+      "confusable": "辨析：tired 是暂时身体累；burnout 是长期高压引起的心理与精力全面耗竭。"
+    }
+  ],
+  "spoken": [
+    {
+      "id": "on-sp-1",
+      "category": "work",
+      "scene": "课堂/小组讨论：我先查一下再答复",
+      "chinglish": "I don’t know now, I check and tell you later.",
+      "native": "Let me look into that and get back to you shortly.",
+      "casual": "Give me a sec to check—I’ll text you right back!",
+      "formal": "I will investigate this thoroughly and follow up this afternoon.",
+      "pronunciationTip": "look into 连读 /lʊ-kɪntə/；get back to you 连贯流利。",
+      "exampleEn": "Good question—let me look into that and get back to you before class.",
+      "exampleZh": "问得好——我查一下，上课前给你回复。",
+      "note": "look into（调查核实）+ get back to you（稍后回复你）在大学小组讨论和未来职场都是万金油！"
+    },
+    {
+      "id": "on-sp-2",
+      "category": "slang",
+      "scene": "完全不值一提 / 举手之劳",
+      "chinglish": "It is a small thing, not big.",
+      "native": "It’s no big deal—happy to help!",
+      "casual": "Piece of cake! Don’t even sweat it.",
+      "formal": "Not at all, it was very little trouble.",
+      "pronunciationTip": "no big deal 的 g 弱化不重读，轻快带过。",
+      "exampleEn": "Sorry to bother you with this! — Seriously, it’s no big deal.",
+      "exampleZh": "不好意思拿这事麻烦你！——真没事儿，小菜一碟。",
+      "note": "no big deal（没啥大事）和 don’t sweat it（别为此操心/出汗）超级自然！"
+    },
+    {
+      "id": "on-sp-3",
+      "category": "emotion",
+      "scene": "迫不及待想尝试某事",
+      "chinglish": "I very want to see it right now.",
+      "native": "I can’t wait to try it out!",
+      "casual": "I’m literally counting down the days!",
+      "formal": "I’m very much looking forward to trying it.",
+      "pronunciationTip": "try it out 连读 /traɪ-jɪ-daʊt/，can’t wait 的 t 轻吞。",
+      "exampleEn": "Winter break starts next week—I can’t wait to catch up on sleep!",
+      "exampleZh": "下周就放寒假了，我迫不及待想补觉了！",
+      "note": "千万别说 “I very want to”，换成 I can’t wait to...（等不及要…）地道又充满热情！"
+    }
+  ]
+}

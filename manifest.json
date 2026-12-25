@@ -1,0 +1,25 @@
+{
+  "name": "语境英语 · 科学背词与地道口语台",
+  "short_name": "语境英语",
+  "description": "艾宾浩斯遗忘曲线科学背词、词根谐音多维记忆法、中式vs地道口语跟读、情景实战对话与综合测验，支持手机离线使用。",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#F6F4EF",
+  "theme_color": "#0F766E",
+  "icons": [
+    {
+      "src": "./app_icon_192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./app_icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
