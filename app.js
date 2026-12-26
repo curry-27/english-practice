@@ -24,6 +24,7 @@
     favWordIds: [],
     favSpokenIds: [],
     notes: {},
+    speakingScores: {},
     dailyHistory: {}, // { 'YYYY-MM-DD': number }
     combo: 0,
     settings: {
@@ -51,6 +52,8 @@
     currentDialogueId: 'dlg-campus',
     dialoguePlaying: false,
     dialogueCancelToken: 0,
+    recorderTargetText: '',
+    recorderTargetKey: '',
     chatScenario: 'cet4',
     chatHistory: [],
     offlineChatStep: 0,
@@ -371,6 +374,7 @@
       if (Array.isArray(saved.favWordIds)) state.favWordIds = saved.favWordIds;
       if (Array.isArray(saved.favSpokenIds)) state.favSpokenIds = saved.favSpokenIds;
       if (saved.notes) state.notes = saved.notes;
+      if (saved.speakingScores) state.speakingScores = saved.speakingScores;
       if (saved.dailyHistory) state.dailyHistory = saved.dailyHistory;
       if (saved.settings) state.settings = { ...state.settings, ...saved.settings };
       if (!Array.isArray(state.settings.enabledPacks)) {
@@ -428,6 +432,7 @@
         favWordIds: state.favWordIds,
         favSpokenIds: state.favSpokenIds,
         notes: state.notes,
+        speakingScores: state.speakingScores,
         dailyHistory: state.dailyHistory,
         settings: state.settings
       })
@@ -712,10 +717,24 @@
       .filter(Boolean);
   }
 
-  function evaluateTranscript(targetText, spokenText) {
+  function lcsLength(a, b) {
+    const m = a.length, n = b.length;
+    if (!m || !n) return 0;
+    const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+    for (let i = 1; i <= m; i++) {
+      for (let j = 1; j <= n; j++) {
+        const eq = a[i - 1] === b[j - 1] || (a[i - 1].length >= 4 && b[j - 1].length >= 4 && a[i - 1].slice(0, 4) === b[j - 1].slice(0, 4));
+        dp[i][j] = eq ? dp[i - 1][j - 1] + 1 : Math.max(dp[i - 1][j], dp[i][j - 1]);
+      }
+    }
+    return dp[m][n];
+  }
+
+  function evaluateTranscript(targetText, spokenText, confidence = 0.85) {
     const rawTokens = targetText.split(/\s+/).filter(Boolean);
-    const spokenSet = new Set(normalizeWords(spokenText));
+    const targetNorm = normalizeWords(targetText);
     const spokenArr = normalizeWords(spokenText);
+    const spokenSet = new Set(spokenArr);
     let hits = 0;
     const htmlTokens = rawTokens.map(tok => {
       const norm = normalizeWords(tok)[0] || '';
@@ -727,15 +746,18 @@
       }
       return `<span class="word-miss">${escapeHtml(tok)}</span>`;
     });
-    const total = Math.max(1, rawTokens.filter(t => normalizeWords(t).length > 0).length);
-    const score = Math.min(100, Math.round((hits / total) * 100));
-    return { score, html: htmlTokens.join(' ') };
+    const total = Math.max(1, targetNorm.length);
+    const coverage = Math.min(100, Math.round((hits / total) * 100));
+    const orderScore = Math.min(100, Math.round((lcsLength(targetNorm, spokenArr) / total) * 100));
+    const clarityScore = Math.min(100, Math.max(40, Math.round((confidence || 0.82) * 100)));
+    const score = Math.min(100, Math.round(coverage * 0.45 + orderScore * 0.35 + clarityScore * 0.2));
+    return { score, coverage, orderScore, clarityScore, html: htmlTokens.join(' ') };
   }
 
   function runSpeechShadowing(targetText, onResult, onStatus) {
     const Ctor = getSpeechRecognitionCtor();
     if (!Ctor) {
-      showToast('当前浏览器暂不支持实时语音转写评测，建议使用下方「自听录音机」录音对比，或使用 Chrome / Edge 体验打分！', 3800);
+      showToast('当前浏览器不支持实时转文字快测，请直接点旁边的「✨ AI 听音评」录真声打分（iPhone/Android 全兼容）！', 3800);
       return;
     }
     if (activeRecognition) {
@@ -750,8 +772,10 @@
 
     if (onStatus) onStatus('🎙️ 正在聆听，请大声读出英文...');
     rec.onresult = e => {
-      const heard = e.results?.[0]?.[0]?.transcript || '';
-      const evalRes = evaluateTranscript(targetText, heard);
+      const alt = e.results?.[0]?.[0];
+      const heard = alt?.transcript || '';
+      const conf = typeof alt?.confidence === 'number' && alt.confidence > 0 ? alt.confidence : 0.85;
+      const evalRes = evaluateTranscript(targetText, heard, conf);
       if (onResult) onResult({ heard, ...evalRes });
     };
     rec.onerror = e => {
@@ -773,40 +797,192 @@
     }
   }
 
+  // 跨端录音格式自适应（iPhone Safari 用 audio/mp4，Android/PC Chrome 用 audio/webm;codecs=opus）
+  function pickSupportedAudioMime() {
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4',
+      'audio/ogg;codecs=opus'
+    ];
+    for (const mime of candidates) {
+      if (typeof MediaRecorder !== 'undefined' && typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(mime)) {
+        return mime;
+      }
+    }
+    return '';
+  }
+
+  function blobToBase64(blob) {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onloadend = () => {
+        const str = String(reader.result || '');
+        const idx = str.indexOf(',');
+        resolve(idx >= 0 ? str.slice(idx + 1) : str);
+      };
+      reader.onerror = () => reject(new Error('音频编码失败'));
+      reader.readAsDataURL(blob);
+    });
+  }
+
+  let lastRecordedBlob = null;
+  let lastRecordedUrl = '';
+  let recTimerId = null;
+  let quickRecSession = null;
+
+  function createMediaRecorderForStream(stream) {
+    const mime = pickSupportedAudioMime();
+    const opts = { audioBitsPerSecond: 32000 };
+    if (mime) opts.mimeType = mime;
+    try {
+      return { recorder: new MediaRecorder(stream, opts), mime: mime || 'audio/webm' };
+    } catch (_) {
+      return { recorder: new MediaRecorder(stream), mime: mime || 'audio/webm' };
+    }
+  }
+
+  async function toggleQuickAiRecording(btnEl, { idleText = '✨ AI 听音评', maxSeconds = 45, onRecorded }) {
+    // 若当前按钮正在录音，则停止并送去评测
+    if (quickRecSession && quickRecSession.btn === btnEl) {
+      quickRecSession.stop();
+      return;
+    }
+    // 若其他按钮正在录音，先停止它
+    if (quickRecSession) {
+      quickRecSession.cancel();
+    }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
+      showToast('当前环境不支持麦克风录音（请用手机 Safari / Chrome 在 HTTPS 网页打开）', 3600);
+      return;
+    }
+
+    stopSpeaking();
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const { recorder, mime } = createMediaRecorderForStream(stream);
+      const chunks = [];
+      let cancelled = false;
+      let secs = 0;
+
+      const cleanupUi = () => {
+        if (timer) clearInterval(timer);
+        btnEl.classList.remove('btn-recording');
+        btnEl.textContent = idleText;
+        stream.getTracks().forEach(t => t.stop());
+        if (quickRecSession && quickRecSession.btn === btnEl) quickRecSession = null;
+      };
+
+      recorder.ondataavailable = e => { if (e.data && e.data.size > 0) chunks.push(e.data); };
+      recorder.onstop = () => {
+        cleanupUi();
+        if (cancelled) return;
+        const actualMime = (recorder.mimeType || mime || 'audio/webm').split(';')[0];
+        const blob = new Blob(chunks, { type: actualMime });
+        const audioUrl = URL.createObjectURL(blob);
+        if (onRecorded) onRecorded(blob, audioUrl);
+      };
+
+      btnEl.classList.add('btn-recording');
+      btnEl.textContent = '⏹ 0:00 停并评分';
+      const timer = setInterval(() => {
+        secs += 1;
+        const mm = Math.floor(secs / 60);
+        const ss = String(secs % 60).padStart(2, '0');
+        btnEl.textContent = `⏹ ${mm}:${ss} 停并评分`;
+        if (secs >= maxSeconds) {
+          showToast(`已达单次最长 ${maxSeconds} 秒上限，自动停止并提交评分`);
+          if (recorder.state === 'recording') recorder.stop();
+        }
+      }, 1000);
+
+      quickRecSession = {
+        btn: btnEl,
+        stop: () => { if (recorder.state === 'recording') recorder.stop(); },
+        cancel: () => { cancelled = true; if (recorder.state === 'recording') recorder.stop(); else cleanupUi(); }
+      };
+
+      recorder.start();
+    } catch (_) {
+      showToast('未获得麦克风权限，请在浏览器设置中允许访问麦克风', 3200);
+    }
+  }
+
   async function toggleAudioRecorder() {
     const btn = $('btnRecToggle');
     const status = $('recStatusText');
     const player = $('recAudioPlayer');
+    const aiGradeBtn = $('btnRecAiGrade');
 
     if (isRecording && mediaRecorder) {
+      if (recTimerId) { clearInterval(recTimerId); recTimerId = null; }
       mediaRecorder.stop();
       isRecording = false;
-      btn.textContent = '● 开始录音';
-      status.textContent = '录音已生成，点击右侧播放按钮对比原声！';
+      btn.classList.remove('btn-recording');
+      btn.textContent = '● 重新录音';
+      status.textContent = '录音已就绪！可先回放自听，或点「✨ 发给 AI 听音打分」由 Gemini 精批';
       return;
     }
 
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
       showToast('当前浏览器不支持麦克风录音（需在 HTTPS 或 localhost 下使用）');
       return;
     }
     try {
+      stopSpeaking();
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       recChunks = [];
-      mediaRecorder = new MediaRecorder(stream);
-      mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recChunks.push(e.data); };
+      const { recorder, mime } = createMediaRecorderForStream(stream);
+      mediaRecorder = recorder;
+      mediaRecorder.ondataavailable = e => { if (e.data && e.data.size > 0) recChunks.push(e.data); };
       mediaRecorder.onstop = () => {
-        const blob = new Blob(recChunks, { type: 'audio/webm' });
-        player.src = URL.createObjectURL(blob);
+        const actualMime = (recorder.mimeType || mime || 'audio/webm').split(';')[0];
+        lastRecordedBlob = new Blob(recChunks, { type: actualMime });
+        if (lastRecordedUrl) URL.revokeObjectURL(lastRecordedUrl);
+        lastRecordedUrl = URL.createObjectURL(lastRecordedBlob);
+        player.src = lastRecordedUrl;
         player.classList.remove('hidden');
+        aiGradeBtn?.classList.remove('hidden');
         stream.getTracks().forEach(t => t.stop());
       };
       mediaRecorder.start();
       isRecording = true;
-      btn.textContent = '■ 停止并生成回放';
-      status.textContent = '正在录音中……跟着台词大声说出来吧！';
+      let secs = 0;
+      btn.classList.add('btn-recording');
+      btn.textContent = '■ 停止录音 (0:00)';
+      status.textContent = state.recorderTargetText
+        ? `正在跟读：“${state.recorderTargetText.slice(0, 48)}${state.recorderTargetText.length > 48 ? '...' : ''}”`
+        : '正在录音中……跟着台词大声说出来吧！';
+      recTimerId = setInterval(() => {
+        secs += 1;
+        const mm = Math.floor(secs / 60);
+        const ss = String(secs % 60).padStart(2, '0');
+        btn.textContent = `■ 停止录音 (${mm}:${ss})`;
+        if (secs >= 45 && isRecording) toggleAudioRecorder();
+      }, 1000);
     } catch (_) {
       showToast('麦克风权限被拒绝或设备无麦克风');
+    }
+  }
+
+  async function gradeLastRecorderBlob() {
+    if (!lastRecordedBlob) return showToast('请先点「● 开始录音」录下你的跟读再评分');
+    const reportBox = $('aiAudioReportBox');
+    const btn = $('btnRecAiGrade');
+    const target = state.recorderTargetText || '';
+    btn.disabled = true;
+    reportBox.classList.remove('hidden');
+    reportBox.innerHTML = '<div style="font-size:14px;color:var(--primary);">✨ Gemini 外教正在细听你的录音，生成四维口语评分卡...</div>';
+    reportBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    try {
+      const res = await callGeminiAudioEval({ targetText: target, audioBlob: lastRecordedBlob });
+      if (state.recorderTargetKey) saveBestSpeakingScore(state.recorderTargetKey, res.overall);
+      renderAiAudioReport(reportBox, res, lastRecordedUrl, '录音机 · Gemini 听音精评');
+      showToast(`AI 听音评分完成：${res.overall} 分！`);
+    } catch (err) {
+      reportBox.innerHTML = `<div style="font-size:13.5px;color:var(--danger);">评测失败：${escapeHtml(err.message)}</div>`;
+    } finally {
+      btn.disabled = false;
     }
   }
 
@@ -1216,15 +1392,20 @@
 
     list.forEach(item => {
       const isFav = state.favSpokenIds.includes(item.id);
+      const best = state.speakingScores[item.id] || 0;
       const card = document.createElement('article');
       card.className = 'card spoken-card';
       card.innerHTML = `
         <div class="spoken-card-head">
-          <span class="badge badge-primary">${escapeHtml(item.scene)}</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="badge badge-primary">${escapeHtml(item.scene)}</span>
+            ${best ? `<span class="best-score-badge">最高 ${best} 分</span>` : ''}
+          </div>
           <div class="chip-actions">
             <button class="audio-btn" type="button" data-act="speak">🔊 原速</button>
             <button class="audio-btn audio-btn-soft" type="button" data-act="slow">🐢 慢速</button>
-            <button class="action-chip chip-accent" type="button" data-act="shadow">🎙️ 跟读</button>
+            <button class="action-chip" type="button" data-act="shadow">🎙️ 快测</button>
+            <button class="action-chip chip-accent" type="button" data-act="ai-grade">✨ AI 听音评</button>
             <button class="action-chip ${isFav ? 'faved' : ''}" type="button" data-act="fav">${isFav ? '★ 已藏' : '☆ 收藏'}</button>
           </div>
         </div>
@@ -1250,6 +1431,7 @@
         </div>
         <div class="spoken-note">💡 ${escapeHtml(item.note || '')}</div>
         <div class="inline-shadow-res hidden" data-shadow-box></div>
+        <div class="ai-audio-report hidden" data-ai-report></div>
       `;
 
       card.querySelector('[data-act="speak"]').addEventListener('click', () => speakText(item.native));
@@ -1270,12 +1452,32 @@
         runSpeechShadowing(
           item.native,
           res => {
-            box.innerHTML = `<strong>跟读匹配度 ${res.score}%</strong>：${res.html}<div style="color:var(--muted);font-size:12px;margin-top:4px;">识别到：“${escapeHtml(res.heard)}”</div>`;
+            saveBestSpeakingScore(item.id, res.score);
+            box.innerHTML = `<strong>免费快测 ${res.score} 分</strong>（词序 ${res.orderScore}% · 清晰度 ${res.clarityScore}%）：${res.html}<div style="color:var(--muted);font-size:12px;margin-top:4px;">识别到：“${escapeHtml(res.heard)}”</div>`;
           },
           st => {
             box.textContent = st;
           }
         );
+      });
+      card.querySelector('[data-act="ai-grade"]').addEventListener('click', e => {
+        const aiBtn = e.currentTarget;
+        const repBox = card.querySelector('[data-ai-report]');
+        toggleQuickAiRecording(aiBtn, {
+          idleText: '✨ AI 听音评',
+          onRecorded: async (blob, audioUrl) => {
+            repBox.classList.remove('hidden');
+            repBox.innerHTML = '<div style="font-size:13.5px;color:var(--primary);">✨ Gemini 外教正在细听你的发音、重音与连读，请稍候...</div>';
+            try {
+              const res = await callGeminiAudioEval({ targetText: item.native, audioBlob: blob });
+              saveBestSpeakingScore(item.id, res.overall);
+              renderAiAudioReport(repBox, res, audioUrl, 'Gemini 听音精评');
+              showToast(`AI 听音评分完成：${res.overall} 分！`);
+            } catch (err) {
+              repBox.innerHTML = `<div style="font-size:13.5px;color:var(--danger);">评测失败：${escapeHtml(err.message)}</div>`;
+            }
+          }
+        });
       });
 
       grid.appendChild(card);
@@ -1295,6 +1497,7 @@
       btn.addEventListener('click', () => {
         stopSpeaking();
         state.currentDialogueId = d.id;
+        $('aiAudioReportBox')?.classList.add('hidden');
         renderDialogueSidebar();
         renderActiveDialogue();
       });
@@ -1311,24 +1514,34 @@
     $('dlgDesc').textContent = dlg.desc;
     $('dlgSceneBadge').textContent = dlg.scene;
 
+    // 默认把录音机目标指向本对话的第一句“你”的台词
+    const defaultB = dlg.lines.find(l => l.speaker === 'B') || dlg.lines[0];
+    state.recorderTargetText = defaultB?.en || '';
+    state.recorderTargetKey = `${dlg.id}-0`;
+
     const roleplay = $('chkRoleplay').checked;
     const hideZh = $('chkHideZh').checked;
-    const slow = $('chkDlgSlow').checked;
 
     const container = $('dialogueLines');
     container.innerHTML = '';
     dlg.lines.forEach((line, idx) => {
       const isB = line.speaker === 'B';
       const roleLabel = dlg.roles[line.speaker] || line.speaker;
+      const lineKey = `${dlg.id}-${idx}`;
+      const best = state.speakingScores[lineKey] || 0;
       const div = document.createElement('div');
       div.className = `dlg-line ${isB ? 'role-b' : 'role-a'}`;
       div.dataset.lineIdx = idx;
       div.innerHTML = `
         <div class="dlg-line-top">
-          <span class="dlg-role-name">${escapeHtml(roleLabel)}</span>
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <span class="dlg-role-name">${escapeHtml(roleLabel)}</span>
+            ${best ? `<span class="best-score-badge">最高 ${best} 分</span>` : ''}
+          </div>
           <div class="chip-actions">
             <button class="audio-btn audio-btn-soft" type="button" data-act="play">🔊 听这句</button>
-            <button class="action-chip chip-accent" type="button" data-act="shadow">🎙️ 跟读评分</button>
+            <button class="action-chip" type="button" data-act="shadow">🎙️ 快测</button>
+            <button class="action-chip chip-accent" type="button" data-act="ai-grade">✨ AI 听音评</button>
           </div>
         </div>
         <div class="dlg-en ${roleplay && isB ? 'masked' : ''}" title="${roleplay && isB ? '点击偷看英文台词' : ''}">${escapeHtml(line.en)}</div>
@@ -1341,12 +1554,16 @@
         enEl.addEventListener('click', () => enEl.classList.toggle('masked'));
       }
       div.querySelector('[data-act="play"]').addEventListener('click', () => {
+        state.recorderTargetText = line.en;
+        state.recorderTargetKey = lineKey;
         speakText(line.en, { slow: $('chkDlgSlow').checked, pitch: isB ? 1.05 : 0.94 });
       });
       div.querySelector('[data-act="shadow"]').addEventListener('click', () => {
+        state.recorderTargetText = line.en;
+        state.recorderTargetKey = lineKey;
         const evalBox = $('shadowEvalBox');
         evalBox.classList.remove('hidden');
-        $('shadowEvalTitle').textContent = `正在评测第 ${idx + 1} 句`;
+        $('shadowEvalTitle').textContent = `免费快测第 ${idx + 1} 句`;
         $('shadowEvalScore').textContent = '聆听中';
         $('shadowEvalTarget').textContent = line.en;
         $('shadowEvalHeard').textContent = '请大声读出上面的英文句子...';
@@ -1354,15 +1571,38 @@
         runSpeechShadowing(
           line.en,
           res => {
+            saveBestSpeakingScore(lineKey, res.score);
             $('shadowEvalTitle').textContent = res.score >= 80 ? '太棒了！发音非常清晰' : res.score >= 55 ? '不错！可以再慢速练一遍标红的词' : '继续加油！点“听这句”再跟读一遍';
-            $('shadowEvalScore').textContent = `${res.score}%`;
+            $('shadowEvalScore').textContent = `${res.score} 分`;
             $('shadowEvalTarget').innerHTML = res.html;
-            $('shadowEvalHeard').textContent = `麦克风识别结果：“${res.heard}”`;
+            $('shadowEvalHeard').textContent = `识别到：“${res.heard}” ｜ 词序准确 ${res.orderScore}% · 清晰度 ${res.clarityScore}%`;
           },
           st => {
             $('shadowEvalHeard').textContent = st;
           }
         );
+      });
+      div.querySelector('[data-act="ai-grade"]').addEventListener('click', e => {
+        state.recorderTargetText = line.en;
+        state.recorderTargetKey = lineKey;
+        const aiBtn = e.currentTarget;
+        const reportBox = $('aiAudioReportBox');
+        toggleQuickAiRecording(aiBtn, {
+          idleText: '✨ AI 听音评',
+          onRecorded: async (blob, audioUrl) => {
+            reportBox.classList.remove('hidden');
+            reportBox.innerHTML = `<div style="font-size:14px;color:var(--primary);">✨ Gemini 外教正在细听第 ${idx + 1} 句的发音、重音与连读，请稍候...</div>`;
+            reportBox.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+            try {
+              const res = await callGeminiAudioEval({ targetText: line.en, audioBlob: blob });
+              saveBestSpeakingScore(lineKey, res.overall);
+              renderAiAudioReport(reportBox, res, audioUrl, `第 ${idx + 1} 句 · Gemini 听音精评`);
+              showToast(`第 ${idx + 1} 句评分完成：${res.overall} 分！`);
+            } catch (err) {
+              reportBox.innerHTML = `<div style="font-size:13.5px;color:var(--danger);">评测失败：${escapeHtml(err.message)}</div>`;
+            }
+          }
+        });
       });
 
       container.appendChild(div);
@@ -1520,6 +1760,15 @@
         (msg.zh ? `<div style="font-size:12.5px;opacity:0.75;margin-top:4px;">${escapeHtml(msg.zh)}</div>` : '');
       wrap.appendChild(bubble);
 
+      if (msg.audioReport) {
+        const rep = document.createElement('div');
+        rep.className = 'ai-audio-report';
+        rep.style.width = '100%';
+        rep.style.margin = '6px 0 0';
+        renderAiAudioReport(rep, msg.audioReport, msg.audioUrl || '', '四级考官听音评分');
+        wrap.appendChild(rep);
+      }
+
       if (msg.role === 'assistant') {
         const actions = document.createElement('div');
         actions.className = 'chip-actions';
@@ -1541,6 +1790,54 @@
       box.appendChild(wrap);
     });
     box.scrollTop = box.scrollHeight;
+  }
+
+  function toggleChatAudioGrading() {
+    const btn = $('btnChatAudioGrade');
+    const sc = CHAT_SCENARIOS[state.chatScenario] || CHAT_SCENARIOS.cet4;
+    toggleQuickAiRecording(btn, {
+      idleText: '🎙️ 录音交考官评',
+      onRecorded: async (blob, audioUrl) => {
+        const historyText = state.chatHistory
+          .slice(-6)
+          .map(m => `${m.role === 'user' ? 'Student' : 'Examiner'}: ${m.text}`)
+          .join('\n');
+
+        const pendingUserMsg = { role: 'user', text: '🎙️ [已发送语音回答，Gemini 考官正在听录音并评分...]' };
+        state.chatHistory.push(pendingUserMsg);
+        renderChatMessages();
+
+        try {
+          const res = await callGeminiAudioEval({
+            audioBlob: blob,
+            scenarioName: sc.name,
+            freeTalk: true,
+            conversationContext: historyText
+          });
+          pendingUserMsg.text = res.transcript ? `🎙️ "${res.transcript}"` : '🎙️ [语音回答]';
+          pendingUserMsg.audioReport = res;
+          pendingUserMsg.audioUrl = audioUrl;
+
+          if (res.examinerReply) {
+            state.chatHistory.push({
+              role: 'assistant',
+              text: res.examinerReply,
+              zh: res.examinerZh || '',
+              coach: res.nativeTip || ''
+            });
+            if (Array.isArray(res.suggestions) && res.suggestions.length) {
+              renderChatSuggestions(res.suggestions);
+            }
+            if ($('chkChatAutoSpeak').checked) speakText(res.examinerReply);
+          }
+          renderChatMessages();
+          showToast(`考官评分完成：总分 ${res.overall} 分！`, 2600);
+        } catch (err) {
+          pendingUserMsg.text = `录音评分未完成：${err.message}`;
+          renderChatMessages();
+        }
+      }
+    });
   }
 
   async function sendChatMessage() {
@@ -2319,6 +2616,7 @@
       favWordIds: state.favWordIds,
       favSpokenIds: state.favSpokenIds,
       notes: state.notes,
+      speakingScores: state.speakingScores,
       dailyHistory: state.dailyHistory,
       settings: state.settings,
       onlinePack: state.onlinePack
@@ -2332,6 +2630,11 @@
     if (Array.isArray(d.favWordIds)) state.favWordIds = Array.from(new Set([...d.favWordIds, ...state.favWordIds]));
     if (Array.isArray(d.favSpokenIds)) state.favSpokenIds = Array.from(new Set([...d.favSpokenIds, ...state.favSpokenIds]));
     if (d.notes) state.notes = { ...state.notes, ...d.notes };
+    if (d.speakingScores) {
+      Object.entries(d.speakingScores).forEach(([k, v]) => {
+        state.speakingScores[k] = Math.max(state.speakingScores[k] || 0, Number(v) || 0);
+      });
+    }
     if (d.dailyHistory) {
       Object.entries(d.dailyHistory).forEach(([k, v]) => {
         state.dailyHistory[k] = Math.max(state.dailyHistory[k] || 0, Number(v) || 0);
@@ -2471,6 +2774,200 @@
     const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
     if (!text) throw new Error('模型返回为空');
     return text;
+  }
+
+  // Gemini 原生音频评测调用（默认关闭 thinking 省 60-80% 额度，不兼容模型自动降级重试）
+  async function invokeGeminiAudioRaw(apiKey, model, systemText, userText, mimeType, base64Audio, tryDisableThinking = true) {
+    const endpoint = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`;
+    const genCfg = {
+      temperature: 0.25,
+      responseMimeType: 'application/json'
+    };
+    if (tryDisableThinking && /2\.5|3\./i.test(model)) {
+      genCfg.thinkingConfig = { thinkingBudget: 0 };
+    }
+    const body = {
+      systemInstruction: { parts: [{ text: systemText }] },
+      contents: [
+        {
+          role: 'user',
+          parts: [
+            { text: userText },
+            { inlineData: { mimeType: mimeType || 'audio/webm', data: base64Audio } }
+          ]
+        }
+      ],
+      generationConfig: genCfg
+    };
+
+    const resp = await fetch(endpoint, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if (!resp.ok) {
+      const raw = await resp.text().catch(() => '');
+      // 某些型号不支持 thinkingBudget: 0，自动去掉 thinkingConfig 重试一次
+      if (resp.status === 400 && tryDisableThinking && /thinking/i.test(raw)) {
+        return invokeGeminiAudioRaw(apiKey, model, systemText, userText, mimeType, base64Audio, false);
+      }
+      const err = new Error(`HTTP ${resp.status}`);
+      err.status = resp.status;
+      err.raw = raw;
+      throw err;
+    }
+    const data = await resp.json();
+    const text = data.candidates?.[0]?.content?.parts?.map(p => p.text || '').join('') || '';
+    if (!text) throw new Error('Gemini 音频评测返回为空');
+    return text;
+  }
+
+  async function callGeminiAudioEval({ targetText = '', audioBlob, scenarioName = '', freeTalk = false, conversationContext = '' }) {
+    const cfg = getAiConfig();
+    const baseUrl = (cfg.baseUrl || 'https://generativelanguage.googleapis.com/v1beta').trim();
+    let model = (cfg.model || 'gemini-2.5-flash').trim();
+    const apiKey = (cfg.apiKey || '').trim();
+
+    if (!apiKey) {
+      showToast('请先在「同步与设置」填入 Google Gemini API Key 以开启 AI 听录音打分', 3400);
+      switchView('sync');
+      throw new Error('未配置 Gemini API Key（可在「同步与设置」粘贴你高数台同一个 Key）');
+    }
+    if (!baseUrl.includes('generativelanguage.googleapis.com')) {
+      throw new Error('原生听录音打分仅支持 Google Gemini 官方接口，请在「同步与设置」点选 Google Gemini 预设');
+    }
+    if (!audioBlob || audioBlob.size < 200) {
+      throw new Error('录音时间过短或未采集到声音，请靠近麦克风重新录制');
+    }
+
+    const mimeType = (audioBlob.type || 'audio/webm').split(';')[0] || 'audio/webm';
+    const base64Audio = await blobToBase64(audioBlob);
+    const accentLabel = state.settings.accent === 'en-GB' ? '英式英语 (UK)' : '美式英语 (US)';
+
+    const systemText = freeTalk
+      ? `你是大学英语四级口语考官兼亲切母语外教（当前场景：${scenarioName}，偏好口音：${accentLabel}）。
+请认真听用户的真实英语录音，先按四级口语标准客观打分并指出具体发音/连读/语法改进点，再以考官/搭档身份自然回应继续对话。
+严格只输出合法 JSON（不要 Markdown 代码块）：
+{
+  "overall": 0到100整数,
+  "grade": "简短等级评语，如 A- · 接近四级口语优秀",
+  "scores": { "pronunciation": 0-100, "intonation": 0-100, "fluency": 0-100, "completeness": 0-100 },
+  "transcript": "准确听写用户实际说出的英文",
+  "wordChecks": [{"word":"关键单词","status":"ok或warn或miss","tip":"简短中文发音点拨(6-14字)"}],
+  "highlights": "1句具体鼓励：哪里发音或表达最好",
+  "improvements": ["具体纠音或表达升级建议1（点出具体单词和口型/重音/连读）", "具体建议2"],
+  "nativeTip": "1句更像母语者的地道润色改写",
+  "examinerReply": "1-3句自然地道的英文接话并顺势追问",
+  "examinerZh": "examinerReply 的中文翻译",
+  "suggestions": ["下一轮学生可参考的简短英文回复1", "回复2"]
+}`
+      : `你是专业的大学英语四六级口语考官与美/英发音教练（偏好口音：${accentLabel}）。
+请仔细听用户跟读目标句的真实录音，从「发音准确度、连读与语调、流利度、完整度」四个维度严格客观打分（没说话或乱说请给低分，读得自然连贯请大方给高分）。
+严格只输出合法 JSON（不要 Markdown 代码块）：
+{
+  "overall": 0到100整数,
+  "grade": "简短等级评语，如 A · 发音自然地道",
+  "scores": { "pronunciation": 0-100, "intonation": 0-100, "fluency": 0-100, "completeness": 0-100 },
+  "transcript": "准确听写你从录音中实际听到的英文",
+  "wordChecks": [{"word":"目标句中的核心词(最多6个)","status":"ok或warn或miss","tip":"4-12字中文点拨(如重音准/咬舌不足/漏读)"}],
+  "highlights": "1句真诚具体的亮点表扬",
+  "improvements": ["最关键的1-2条可落地纠音建议（精确到具体单词+舌位/口型/连读技巧）"],
+  "nativeTip": "1句简短的四级口语加分或连读小贴士"
+}`;
+
+    const userText = freeTalk
+      ? `对话上下文：\n${conversationContext}\n\n请仔细听附件里的用户英文录音，给出真实音频评分报告并自然回复下一轮。`
+      : `目标跟读原句：\n"${targetText}"\n\n请仔细听附件里的用户跟读录音，对照目标句给出精准的四维发音评分与具体纠音建议。`;
+
+    let raw;
+    try {
+      raw = await invokeGeminiAudioRaw(apiKey, model, systemText, userText, mimeType, base64Audio, true);
+    } catch (e) {
+      if (e.status === 404 || e.status === 429) {
+        const { model: working } = await findWorkingGeminiModel(apiKey, null, null, model);
+        model = working;
+        localStorage.setItem(AI_KEY, JSON.stringify({ baseUrl, model, apiKey }));
+        if ($('aiModel')) $('aiModel').value = model;
+        raw = await invokeGeminiAudioRaw(apiKey, model, systemText, userText, mimeType, base64Audio, true);
+      } else {
+        throw new Error(`Gemini 音频评测失败 (${e.status || '网络错误'})：${(e.raw || e.message || '').slice(0, 120)}`);
+      }
+    }
+
+    const match = raw.match(/\{[\s\S]*\}/);
+    if (!match) throw new Error('AI 评分结果解析失败，请再试一次');
+    const parsed = JSON.parse(match[0]);
+    parsed.overall = Math.max(0, Math.min(100, Math.round(Number(parsed.overall) || 0)));
+    parsed.scores = {
+      pronunciation: Math.max(0, Math.min(100, Math.round(Number(parsed.scores?.pronunciation) || parsed.overall))),
+      intonation: Math.max(0, Math.min(100, Math.round(Number(parsed.scores?.intonation) || parsed.overall))),
+      fluency: Math.max(0, Math.min(100, Math.round(Number(parsed.scores?.fluency) || parsed.overall))),
+      completeness: Math.max(0, Math.min(100, Math.round(Number(parsed.scores?.completeness) || parsed.overall)))
+    };
+    return parsed;
+  }
+
+  function saveBestSpeakingScore(scoreKey, score) {
+    if (!scoreKey || !Number.isFinite(score)) return;
+    const prev = state.speakingScores[scoreKey] || 0;
+    if (score > prev) {
+      state.speakingScores[scoreKey] = score;
+      saveState();
+    }
+  }
+
+  function renderAiAudioReport(containerEl, res, audioUrl = '', titlePrefix = 'Gemini 外教听音精评') {
+    if (!containerEl) return;
+    const overall = res.overall || 0;
+    const ringClass = overall >= 80 ? '' : overall >= 60 ? 'mid' : 'low';
+    const dims = [
+      ['发音准确度', res.scores?.pronunciation ?? overall],
+      ['连读与语调', res.scores?.intonation ?? overall],
+      ['流利度', res.scores?.fluency ?? overall],
+      ['完整度', res.scores?.completeness ?? overall]
+    ];
+
+    const checksHtml = Array.isArray(res.wordChecks) && res.wordChecks.length
+      ? `<div class="sec-label" style="margin-bottom:6px;">核心词发音诊断</div>
+         <div class="audio-word-pills">${res.wordChecks.slice(0, 8).map(c => {
+           const st = ['ok', 'warn', 'miss'].includes(c.status) ? c.status : 'ok';
+           const sym = st === 'ok' ? '✓' : st === 'warn' ? '!' : '✗';
+           return `<span class="aw-pill ${st}"><strong>${sym} ${escapeHtml(c.word)}</strong>${c.tip ? `<small>${escapeHtml(c.tip)}</small>` : ''}</span>`;
+         }).join('')}</div>`
+      : '';
+
+    const imps = Array.isArray(res.improvements) ? res.improvements.filter(Boolean) : [];
+    const tipsHtml = `
+      <div class="ai-report-tips">
+        ${res.highlights ? `<div><strong>🌟 亮点：</strong>${escapeHtml(res.highlights)}</div>` : ''}
+        ${imps.length ? `<div style="margin-top:6px;"><strong>🎯 重点改进建议：</strong><ul>${imps.map(x => `<li>${escapeHtml(x)}</li>`).join('')}</ul></div>` : ''}
+        ${res.nativeTip ? `<div style="margin-top:6px;"><strong>💡 地道/考场加分：</strong>${escapeHtml(res.nativeTip)}</div>` : ''}
+      </div>
+    `;
+
+    containerEl.classList.remove('hidden');
+    containerEl.innerHTML = `
+      <div class="ai-report-top">
+        <div class="ai-score-summary">
+          <div class="ai-score-ring ${ringClass}">${overall}</div>
+          <div>
+            <div class="ai-score-grade">${escapeHtml(titlePrefix)} · ${escapeHtml(res.grade || (overall >= 85 ? '优秀' : overall >= 70 ? '良好' : '继续打磨'))}</div>
+            <div class="ai-score-sub">AI 听到的内容：“${escapeHtml(res.transcript || '（未清晰识别到完整语句）')}”</div>
+          </div>
+        </div>
+        ${audioUrl ? `<audio controls src="${audioUrl}" class="rec-player"></audio>` : ''}
+      </div>
+      <div class="audio-dim-grid">
+        ${dims.map(([lbl, val]) => `
+          <div class="audio-dim-item">
+            <div class="audio-dim-head"><span>${lbl}</span><strong>${val}</strong></div>
+            <div class="mini-progress-track"><div class="mini-progress-fill" style="width:${val}%"></div></div>
+          </div>
+        `).join('')}
+      </div>
+      ${checksHtml}
+      ${tipsHtml}
+    `;
   }
 
   async function findWorkingGeminiModel(apiKey, preferredModel, onProgress, skipModel = null) {
@@ -2790,6 +3287,9 @@
     $('chkRoleplay').addEventListener('change', renderActiveDialogue);
     $('chkHideZh').addEventListener('change', renderActiveDialogue);
     $('btnRecToggle').addEventListener('click', toggleAudioRecorder);
+    if ($('btnRecAiGrade')) {
+      $('btnRecAiGrade').addEventListener('click', gradeLastRecorderBlob);
+    }
 
     $('chatScenarioSelect').addEventListener('change', e => {
       state.chatScenario = e.target.value;
@@ -2797,6 +3297,9 @@
     });
     $('btnResetChat').addEventListener('click', initSpeakingChat);
     $('btnChatSend').addEventListener('click', sendChatMessage);
+    if ($('btnChatAudioGrade')) {
+      $('btnChatAudioGrade').addEventListener('click', toggleChatAudioGrading);
+    }
     $('chatInput').addEventListener('keydown', e => {
       if (e.key === 'Enter') sendChatMessage();
     });

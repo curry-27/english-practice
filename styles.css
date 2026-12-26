@@ -2267,22 +2267,202 @@ kbd {
   white-space: nowrap;
 }
 
+.btn-accent {
+  background: var(--accent);
+  color: #ffffff;
+}
+
+.btn-accent:hover:not(:disabled) {
+  filter: brightness(0.92);
+}
+
+.btn-recording, .action-chip.btn-recording {
+  background: var(--danger) !important;
+  border-color: var(--danger) !important;
+  color: #ffffff !important;
+  animation: recPulse 1.3s ease-in-out infinite;
+}
+
+@keyframes recPulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.78; }
+}
+
+/* Gemini 原生音频四维口语评分卡 */
+.ai-audio-report {
+  margin: 12px 0 14px;
+  padding: 16px 18px;
+  border-radius: 13px;
+  background: var(--surface);
+  border: 1.5px solid var(--border-strong);
+  box-shadow: var(--shadow-sm);
+  animation: fadeSlide 0.2s ease-out;
+}
+
+.ai-report-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px dashed var(--border);
+}
+
+.ai-score-summary {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.ai-score-ring {
+  width: 58px;
+  height: 58px;
+  border-radius: 50%;
+  background: var(--primary);
+  color: #ffffff;
+  font-family: var(--font-mono);
+  font-size: 21px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+[data-theme="dark"] .ai-score-ring {
+  color: #0b1b19;
+}
+
+.ai-score-ring.mid { background: var(--warn); color: #ffffff; }
+.ai-score-ring.low { background: var(--danger); color: #ffffff; }
+
+.ai-score-grade {
+  font-size: 15.5px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.ai-score-sub {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.audio-dim-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.audio-dim-item {
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+
+.audio-dim-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+
+.audio-dim-head span { color: var(--muted); }
+.audio-dim-head strong { font-family: var(--font-mono); font-size: 13.5px; color: var(--primary); }
+
+.audio-word-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 12px;
+}
+
+.aw-pill {
+  font-size: 12.5px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--surface-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.aw-pill.ok { background: var(--success-bg); border-color: rgba(21, 128, 61, 0.28); color: var(--success); }
+.aw-pill.warn { background: var(--warn-bg); border-color: rgba(180, 83, 9, 0.3); color: var(--warn); }
+.aw-pill.miss { background: var(--danger-bg); border-color: rgba(185, 28, 28, 0.3); color: var(--danger); }
+
+.aw-pill small {
+  font-size: 11px;
+  opacity: 0.88;
+}
+
+.ai-report-tips {
+  padding: 11px 13px;
+  border-radius: 10px;
+  background: var(--accent-soft);
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.ai-report-tips ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+}
+
+.ai-report-tips li {
+  margin-bottom: 4px;
+}
+
+.best-score-badge {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--success-bg);
+  color: var(--success);
+}
+
+.chat-input-bar {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 900px) {
+  .audio-dim-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .stats-strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .mnemonic-grid, .spoken-grid, .sync-grid, .analytics-grid, .quiz-options-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
   .dialogue-layout {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dialogue-sidebar, .dialogue-stage {
+    min-width: 0;
+    max-width: 100%;
+    overflow-x: hidden;
+  }
+  .dialogue-stage {
+    padding: 16px 14px;
   }
   .dialogue-list {
     flex-direction: row;
     overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+    max-width: 100%;
     padding-bottom: 4px;
   }
   .dlg-item-btn {
-    min-width: 210px;
+    min-width: 196px;
+    max-width: 220px;
     flex-shrink: 0;
+  }
+  .dlg-line-top {
+    flex-wrap: wrap;
   }
 }
 

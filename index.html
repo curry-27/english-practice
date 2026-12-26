@@ -325,19 +325,20 @@
                 </label>
               </div>
 
-              <!-- 录音自检工具条（兼容手机 Safari / Chrome 回放对比） -->
+              <!-- 录音自检 + Gemini AI 原生听音评分工具条（兼容 iOS Safari / Android Chrome） -->
               <div class="recorder-strip" id="recorderStrip">
                 <div class="rec-info">
-                  <strong>影子跟读自听录音机</strong>
-                  <span id="recStatusText">录下你的跟读，和标准读音对比纠正口音</span>
+                  <strong>影子跟读录音机 · 支持 AI 听音外教打分</strong>
+                  <span id="recStatusText">录下你的跟读，可先回放对比原声，或一键发给 Gemini 按四级口语标准精评</span>
                 </div>
                 <div class="rec-controls">
                   <button class="btn btn-primary-soft" id="btnRecToggle" type="button">● 开始录音</button>
+                  <button class="btn btn-accent hidden" id="btnRecAiGrade" type="button">✨ 发给 AI 听音打分</button>
                   <audio id="recAudioPlayer" controls class="rec-player hidden"></audio>
                 </div>
               </div>
 
-              <!-- 实时跟读评分反馈卡片 -->
+              <!-- 实时本地跟读评分反馈卡片 -->
               <div class="shadow-eval-box hidden" id="shadowEvalBox">
                 <div class="shadow-eval-head">
                   <strong id="shadowEvalTitle">语音跟读评测</strong>
@@ -346,6 +347,9 @@
                 <div class="shadow-eval-target" id="shadowEvalTarget"></div>
                 <div class="shadow-eval-heard" id="shadowEvalHeard"></div>
               </div>
+
+              <!-- Gemini 原生音频四维评分报告卡 -->
+              <div class="ai-audio-report hidden" id="aiAudioReportBox"></div>
 
               <div class="dialogue-lines" id="dialogueLines"></div>
             </div>
@@ -357,8 +361,8 @@
           <div class="card chat-card">
             <div class="chat-header">
               <div>
-                <h2 class="section-title" style="margin-bottom: 4px;">AI 情景口语陪练（带地道润色点评）</h2>
-                <p class="section-desc" style="margin-bottom: 0;">大胆开口说英文！每轮回复都会附带「地道表达润色」——无 API Key 时自动启用离线情景演练模式。</p>
+                <h2 class="section-title" style="margin-bottom: 4px;">AI 情景口语陪练（支持真实录音考官打分 + 地道润色）</h2>
+                <p class="section-desc" style="margin-bottom: 0;">可直接点「🎙️ 录音交考官评」用真实英语回答，Gemini 直接听你的发音给出四级口语分项得分并顺势追问！</p>
               </div>
               <div class="chat-header-controls">
                 <select id="chatScenarioSelect" class="select-input">
@@ -381,8 +385,9 @@
             <div class="chat-suggestions" id="chatSuggestions"></div>
 
             <div class="chat-input-bar">
-              <button class="btn btn-primary-soft" id="btnChatMic" type="button" title="按住或点击用英文说话">🎙️ 语音说</button>
-              <input type="text" id="chatInput" class="text-input" placeholder="用英语回复（可先试简单句，系统会帮你润色成母语者表达）..." />
+              <button class="btn btn-accent" id="btnChatAudioGrade" type="button" title="录下你的真实英语回答，由 Gemini 原生听音评分并继续对话">🎙️ 录音交考官评</button>
+              <button class="btn btn-primary-soft" id="btnChatMic" type="button" title="语音转文字填入输入框">转文字</button>
+              <input type="text" id="chatInput" class="text-input" placeholder="用英语打字回复，或点左侧直接录音交考官评分..." />
               <button class="btn btn-primary" id="btnChatSend" type="button">发送</button>
             </div>
           </div>
