@@ -58,7 +58,13 @@
     chatHistory: [],
     offlineChatStep: 0,
 
-    // 测验状态
+    // 测验与四级笔试状态
+    quizSub: 'vocab',
+    clozeList: [],
+    clozeIndex: 0,
+    transList: [],
+    transIndex: 0,
+    dictMode: 'single',
     quiz: {
       questions: [],
       answers: [],
@@ -73,8 +79,8 @@
   };
 
   const PACK_CATALOG = {
-    'cet4-full': { url: './packs/cet4-full.json', name: '四级全量词库 (CET-4)' },
-    'cet6-full': { url: './packs/cet6-full.json', name: '六级进阶词库 (CET-6)' }
+    'cet4-full': { name: '四级全量词库 (CET-4)' },
+    'cet6-full': { name: '六级进阶词库 (CET-6)' }
   };
 
   const loadedPacks = {};
@@ -830,6 +836,15 @@
   let lastRecordedUrl = '';
   let recTimerId = null;
   let quickRecSession = null;
+  const quickAudioUrls = new Map();
+  let chatAudioUrls = [];
+
+  function revokeChatAudioUrls() {
+    chatAudioUrls.forEach(u => {
+      try { URL.revokeObjectURL(u); } catch (_) {}
+    });
+    chatAudioUrls = [];
+  }
 
   function createMediaRecorderForStream(stream) {
     const mime = pickSupportedAudioMime();
@@ -842,7 +857,7 @@
     }
   }
 
-  async function toggleQuickAiRecording(btnEl, { idleText = '✨ AI 听音评', maxSeconds = 45, onRecorded }) {
+  async function toggleQuickAiRecording(btnEl, { idleText = '✨ AI 听音评', maxSeconds = 45, urlKey = null, keepUrl = false, onRecorded }) {
     // 若当前按钮正在录音，则停止并送去评测
     if (quickRecSession && quickRecSession.btn === btnEl) {
       quickRecSession.stop();
@@ -880,6 +895,16 @@
         const actualMime = (recorder.mimeType || mime || 'audio/webm').split(';')[0];
         const blob = new Blob(chunks, { type: actualMime });
         const audioUrl = URL.createObjectURL(blob);
+        if (keepUrl) {
+          chatAudioUrls.push(audioUrl);
+        } else {
+          const mapKey = urlKey || btnEl;
+          const prevUrl = quickAudioUrls.get(mapKey);
+          if (prevUrl) {
+            try { URL.revokeObjectURL(prevUrl); } catch (_) {}
+          }
+          quickAudioUrls.set(mapKey, audioUrl);
+        }
         if (onRecorded) onRecorded(blob, audioUrl);
       };
 
@@ -1005,6 +1030,10 @@
       renderDialogueSidebar();
       renderActiveDialogue();
       if (state.chatHistory.length === 0) initSpeakingChat();
+    }
+    if (viewName === 'quiz') {
+      renderClozeView();
+      renderTransView();
     }
     if (viewName === 'notebook') {
       renderNotebookView();
@@ -1399,7 +1428,7 @@
         <div class="spoken-card-head">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span class="badge badge-primary">${escapeHtml(item.scene)}</span>
-            ${best ? `<span class="best-score-badge">最高 ${best} 分</span>` : ''}
+            <span class="best-score-badge ${best ? '' : 'hidden'}" data-score-key="${escapeHtml(item.id)}">${best ? `最高 ${best} 分` : ''}</span>
           </div>
           <div class="chip-actions">
             <button class="audio-btn" type="button" data-act="speak">🔊 原速</button>
@@ -1465,6 +1494,7 @@
         const repBox = card.querySelector('[data-ai-report]');
         toggleQuickAiRecording(aiBtn, {
           idleText: '✨ AI 听音评',
+          urlKey: `spoken-${item.id}`,
           onRecorded: async (blob, audioUrl) => {
             repBox.classList.remove('hidden');
             repBox.innerHTML = '<div style="font-size:13.5px;color:var(--primary);">✨ Gemini 外教正在细听你的发音、重音与连读，请稍候...</div>';
@@ -1536,7 +1566,7 @@
         <div class="dlg-line-top">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
             <span class="dlg-role-name">${escapeHtml(roleLabel)}</span>
-            ${best ? `<span class="best-score-badge">最高 ${best} 分</span>` : ''}
+            <span class="best-score-badge ${best ? '' : 'hidden'}" data-score-key="${escapeHtml(lineKey)}">${best ? `最高 ${best} 分` : ''}</span>
           </div>
           <div class="chip-actions">
             <button class="audio-btn audio-btn-soft" type="button" data-act="play">🔊 听这句</button>
@@ -1589,6 +1619,7 @@
         const reportBox = $('aiAudioReportBox');
         toggleQuickAiRecording(aiBtn, {
           idleText: '✨ AI 听音评',
+          urlKey: `dlg-${lineKey}`,
           onRecorded: async (blob, audioUrl) => {
             reportBox.classList.remove('hidden');
             reportBox.innerHTML = `<div style="font-size:14px;color:var(--primary);">✨ Gemini 外教正在细听第 ${idx + 1} 句的发音、重音与连读，请稍候...</div>`;
@@ -1717,6 +1748,7 @@
   };
 
   function initSpeakingChat() {
+    revokeChatAudioUrls();
     const sc = CHAT_SCENARIOS[state.chatScenario] || CHAT_SCENARIOS.cet4;
     state.chatHistory = [{
       role: 'assistant',
@@ -1797,6 +1829,7 @@
     const sc = CHAT_SCENARIOS[state.chatScenario] || CHAT_SCENARIOS.cet4;
     toggleQuickAiRecording(btn, {
       idleText: '🎙️ 录音交考官评',
+      keepUrl: true,
       onRecorded: async (blob, audioUrl) => {
         const historyText = state.chatHistory
           .slice(-6)
@@ -2108,6 +2141,322 @@
     $('quizResultCard').classList.remove('hidden');
   }
 
+  // ==================== 视图 3 扩展：四级选词填空 & 四级段落翻译 ====================
+  function ensureCet4DrillLists() {
+    if (!state.clozeList.length && Array.isArray(window.EnglishBank?.CET4_CLOZE)) {
+      state.clozeList = window.EnglishBank.CET4_CLOZE.map(x => ({ ...x }));
+    }
+    if (!state.transList.length && Array.isArray(window.EnglishBank?.CET4_TRANSLATIONS)) {
+      state.transList = window.EnglishBank.CET4_TRANSLATIONS.map(x => ({ ...x }));
+    }
+  }
+
+  function updateClozeBankUsedState() {
+    const usedKeys = new Set();
+    document.querySelectorAll('#clozePassageBox .cloze-select').forEach(sel => {
+      if (sel.value) usedKeys.add(sel.value);
+    });
+    document.querySelectorAll('#clozeBankGrid .cloze-bank-item').forEach(el => {
+      el.classList.toggle('used', usedKeys.has(el.dataset.key));
+    });
+  }
+
+  function renderClozeView() {
+    ensureCet4DrillLists();
+    const list = state.clozeList;
+    if (!list.length || !$('clozePassageBox')) return;
+    if (state.clozeIndex >= list.length) state.clozeIndex = 0;
+    const item = list[state.clozeIndex];
+
+    const pills = $('clozeTopicPills');
+    pills.innerHTML = '';
+    list.forEach((c, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'unit-pill' + (idx === state.clozeIndex ? ' active' : '');
+      btn.textContent = `${idx + 1}. ${c.title.replace(/^真题风\s*·\s*/, '')}`;
+      btn.addEventListener('click', () => {
+        state.clozeIndex = idx;
+        renderClozeView();
+      });
+      pills.appendChild(btn);
+    });
+
+    $('clozeTitle').textContent = item.title;
+    $('clozeTag').textContent = item.tag || '四级高频';
+    $('clozeScoreSummary').textContent = '';
+    $('clozeExplainBox').classList.add('hidden');
+    $('clozeExplainBox').innerHTML = '';
+
+    const bankGrid = $('clozeBankGrid');
+    bankGrid.innerHTML = '';
+    (item.wordBank || []).forEach(b => {
+      const div = document.createElement('div');
+      div.className = 'cloze-bank-item';
+      div.dataset.key = b.key;
+      div.innerHTML = `<span class="cb-key">${escapeHtml(b.key)}.</span><span class="cb-word">${escapeHtml(b.word)}</span><span class="cb-pos">${escapeHtml(b.pos || '')}</span>`;
+      bankGrid.appendChild(div);
+    });
+
+    const passageBox = $('clozePassageBox');
+    passageBox.innerHTML = '';
+    const segs = item.segments || [];
+    const ansCount = (item.answers || []).length;
+    segs.forEach((seg, i) => {
+      passageBox.appendChild(document.createTextNode(seg));
+      if (i < ansCount) {
+        const sel = document.createElement('select');
+        sel.className = 'cloze-select';
+        sel.dataset.blankIdx = String(i);
+        sel.setAttribute('aria-label', `第 ${i + 1} 空`);
+        const defOpt = document.createElement('option');
+        defOpt.value = '';
+        defOpt.textContent = `(${i + 1}) 选词`;
+        sel.appendChild(defOpt);
+        (item.wordBank || []).forEach(b => {
+          const opt = document.createElement('option');
+          opt.value = b.key;
+          opt.textContent = `${b.key}. ${b.word}`;
+          sel.appendChild(opt);
+        });
+        sel.addEventListener('change', () => {
+          sel.classList.remove('ok', 'err');
+          updateClozeBankUsedState();
+        });
+        passageBox.appendChild(sel);
+      }
+    });
+  }
+
+  function gradeCloze() {
+    ensureCet4DrillLists();
+    const item = state.clozeList[state.clozeIndex];
+    if (!item) return;
+    const selects = Array.from(document.querySelectorAll('#clozePassageBox .cloze-select'));
+    const bankMap = new Map((item.wordBank || []).map(b => [b.key, b]));
+    let right = 0;
+    const expHtml = [];
+
+    selects.forEach((sel, idx) => {
+      const userKey = sel.value;
+      const ansKey = item.answers[idx];
+      const ok = userKey === ansKey;
+      sel.classList.remove('ok', 'err');
+      sel.classList.add(ok ? 'ok' : 'err');
+      if (ok) right++;
+
+      const ansObj = bankMap.get(ansKey);
+      const userObj = bankMap.get(userKey);
+      const expText = (item.explanations && item.explanations[idx]) || `正确答案：${ansKey}. ${ansObj?.word || ''}`;
+      expHtml.push(`
+        <div class="cloze-explain-item ${ok ? 'ok' : 'err'}">
+          <strong>${ok ? '✓' : '✗'} 第 ${idx + 1} 空</strong>：
+          你选 ${userObj ? `${escapeHtml(userObj.key)}. ${escapeHtml(userObj.word)}` : '（未作答）'} ｜
+          正解 <strong>${escapeHtml(ansKey)}. ${escapeHtml(ansObj?.word || '')}</strong>（${escapeHtml(ansObj?.pos || '')} ${escapeHtml(ansObj?.zh || '')}）
+          <div style="margin-top:3px;">${escapeHtml(expText)}</div>
+        </div>
+      `);
+    });
+
+    const total = Math.max(1, selects.length);
+    const pct = Math.round((right / total) * 100);
+    $('clozeScoreSummary').textContent = `本次得分：${right} / ${total} 空（正确率 ${pct}%）`;
+    const expBox = $('clozeExplainBox');
+    expBox.innerHTML = `<div class="sec-label" style="margin-bottom:6px;">逐空词性与语境精讲</div>${expHtml.join('')}`;
+    expBox.classList.remove('hidden');
+
+    recordDailyStudy(Math.max(1, right));
+    saveState();
+    showToast(right === total ? '全对！四级选词填空稳稳拿捏！' : `批改完成：答对 ${right} / ${total} 空，看看下方词性解析！`);
+  }
+
+  async function aiGenerateCloze() {
+    const btn = $('btnAiGenCloze');
+    btn.disabled = true;
+    btn.textContent = '✨ 正在命题中...';
+    try {
+      const raw = await callAI([
+        {
+          role: 'system',
+          content: `你是大学英语四级 (CET-4) 选词填空命题专家。请出一道适合中国大一新生的全新 6 空选词填空题（8 选 6，含 2 个干扰项），严格只输出合法 JSON（不要 Markdown 代码块）：
+{
+  "title": "真题风 · 简短中文主题(8-14字)",
+  "tag": "AI 命题 · 四级仿真",
+  "wordBank": [
+    {"key":"A","word":"单词","pos":"v./n./adj.","zh":"中文释义"}
+  ],
+  "segments": ["第1段文字", "第2段文字", "...共7段文字对应6个空"],
+  "answers": ["A","C","...共6个大写字母"],
+  "explanations": ["第1空词性与语境解析", "...共6条中文解析"]
+}
+要求：wordBank 必须是 A-H 共 8 个四级高频词，segments 数组长度必须严格等于 answers.length + 1（即 7 段对应 6 空）。`
+        },
+        {
+          role: 'user',
+          content: '请围绕当代大学校园生活、数字阅读、心理健康、文化传承或人工智能主题，生成一套全新的四级选词填空题。'
+        }
+      ]);
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error('AI 返回格式不是合法 JSON');
+      const parsed = JSON.parse(match[0]);
+      if (!Array.isArray(parsed.wordBank) || !Array.isArray(parsed.segments) || !Array.isArray(parsed.answers) || parsed.segments.length !== parsed.answers.length + 1) {
+        throw new Error('题目空格数量校验未通过，请重试一次');
+      }
+      parsed.id = `cloze-ai-${Date.now()}`;
+      ensureCet4DrillLists();
+      state.clozeList.unshift(parsed);
+      state.clozeIndex = 0;
+      renderClozeView();
+      showToast('已生成全新四级选词填空题，快来挑战！');
+    } catch (err) {
+      showToast(`生成失败：${err.message}`, 3200);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI 生成全新选词填空';
+    }
+  }
+
+  function updateTransWordCount() {
+    const val = ($('transInput')?.value || '').trim();
+    const count = val ? val.split(/\s+/).filter(Boolean).length : 0;
+    const el = $('transWordCount');
+    if (el) el.textContent = `已写 ${count} 词 · 四级建议 60–95 词`;
+  }
+
+  function renderTransView() {
+    ensureCet4DrillLists();
+    const list = state.transList;
+    if (!list.length || !$('transZhText')) return;
+    if (state.transIndex >= list.length) state.transIndex = 0;
+    const item = list[state.transIndex];
+
+    const pills = $('transTopicPills');
+    pills.innerHTML = '';
+    list.forEach((t, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'unit-pill' + (idx === state.transIndex ? ' active' : '');
+      btn.textContent = `${idx + 1}. ${t.title.replace(/（.*?）$/, '')}`;
+      btn.addEventListener('click', () => {
+        state.transIndex = idx;
+        renderTransView();
+      });
+      pills.appendChild(btn);
+    });
+
+    $('transTitle').textContent = item.title;
+    $('transTag').textContent = item.tag || '四级真题风';
+    $('transZhText').textContent = item.zh;
+
+    const hintsBox = $('transHintsBox');
+    hintsBox.classList.add('hidden');
+    hintsBox.innerHTML = `<strong>高频采分词组提示：</strong><ul>${(item.hints || []).map(h => `<li>${escapeHtml(h)}</li>`).join('')}</ul>`;
+    $('btnToggleTransHints').textContent = '💡 显示高频词组提示';
+
+    $('transInput').value = '';
+    updateTransWordCount();
+    $('transRefBox').classList.add('hidden');
+    $('transRefBox').innerHTML = '';
+    $('transAiBox').classList.add('hidden');
+    $('transAiBox').textContent = '';
+  }
+
+  function revealTransRef() {
+    ensureCet4DrillLists();
+    const item = state.transList[state.transIndex];
+    if (!item) return;
+    const box = $('transRefBox');
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong style="color:var(--primary);">四级高分参考译文</strong>
+        <button class="audio-btn audio-btn-soft" type="button" id="btnSpeakTransRef">🔊 朗读范文</button>
+      </div>
+      <div class="trans-ref-en">${escapeHtml(item.reference || '')}</div>
+      <div class="sec-label">核心采分点与避坑拆解</div>
+      <ul class="trans-points-list">${(item.scoringPoints || []).map(p => `<li>${escapeHtml(p)}</li>`).join('')}</ul>
+    `;
+    $('btnSpeakTransRef')?.addEventListener('click', () => speakText(item.reference));
+  }
+
+  async function aiGradeTranslation() {
+    ensureCet4DrillLists();
+    const item = state.transList[state.transIndex];
+    const userEn = ($('transInput')?.value || '').trim();
+    if (!item) return;
+    if (userEn.length < 12) {
+      showToast('请先写完你的英文译文再交给 AI 批改！');
+      return;
+    }
+    const btn = $('btnAiGradeTrans');
+    const aiBox = $('transAiBox');
+    btn.disabled = true;
+    aiBox.classList.remove('hidden');
+    aiBox.textContent = '✨ AI 正在按大学英语四级 15 分制评分标准逐句精批，请稍候...';
+
+    try {
+      const reply = await callAI([
+        {
+          role: 'system',
+          content: '你是大学英语四级 (CET-4) 阅卷组翻译批改专家。请严格按照官方四级 15 分制评分档次（14分档/11分档/8分档/5分档/2分档）批改大一新生的英文译文。输出清晰分点，不要使用 Markdown 标题符号：1. 预计得分（X / 15 分）与档次评定；2. 逐句语法/时态/中式表达纠错（指出原句问题并给改法）；3. 用词亮点肯定；4. 基于学生思路润色后的 14 分冲刺升级版译文。'
+        },
+        {
+          role: 'user',
+          content: `【中文原题】\n${item.zh}\n\n【学生英文译文】\n${userEn}`
+        }
+      ]);
+      aiBox.textContent = reply;
+      recordDailyStudy(2);
+      saveState();
+      showToast('四级翻译 AI 15 分制精批完成！');
+    } catch (err) {
+      aiBox.textContent = `批改失败：${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function aiGenerateTranslation() {
+    const btn = $('btnAiGenTrans');
+    btn.disabled = true;
+    btn.textContent = '✨ 正在出题...';
+    try {
+      const raw = await callAI([
+        {
+          role: 'system',
+          content: `你是大学英语四级 (CET-4) 段落翻译命题专家。请出一道全新的四级仿真汉译英段落题（中文 90-120 字），严格只输出合法 JSON（不要 Markdown 代码块）：
+{
+  "title": "主题名称（如：中国茶文化与青年社交）",
+  "tag": "AI 命题 · 四级翻译",
+  "zh": "一段 90-120 字的四级真题风格中文段落",
+  "hints": ["中文词组：地道英文1 / 英文2", "中文词组2：英文", "中文词组3：英文", "中文词组4：英文"],
+  "reference": "地道流畅的四级 14 分档英文参考译文",
+  "scoringPoints": ["采分点1（时态/句型/词汇）", "采分点2", "采分点3"]
+}`
+        },
+        {
+          role: 'user',
+          content: '请围绕中国传统文化、数字科技、大学生活、生态环保或城市发展，生成一道全新的四级汉译英真题。'
+        }
+      ]);
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error('AI 返回格式不是合法 JSON');
+      const parsed = JSON.parse(match[0]);
+      if (!parsed.zh || !parsed.reference) throw new Error('题目字段不完整，请重试');
+      parsed.id = `trans-ai-${Date.now()}`;
+      ensureCet4DrillLists();
+      state.transList.unshift(parsed);
+      state.transIndex = 0;
+      renderTransView();
+      showToast('已生成全新四级段落翻译题！');
+    } catch (err) {
+      showToast(`出题失败：${err.message}`, 3200);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI 出新翻译真题';
+    }
+  }
+
   // ==================== 视图 4：词本、记忆曲线与方法宝典 ====================
   function renderNotebookView() {
     const tab = state.notebookTab;
@@ -2251,6 +2600,49 @@
     const words = getAllWords();
     const total = Math.max(1, words.length);
     let mastered = 0, reviewing = 0, learning = 0, fresh = 0;
+
+    // 近 30 天学习打卡热力图
+    const hmGrid = $('heatmapGrid');
+    if (hmGrid) {
+      const goal = Number(state.settings.dailyGoal || 20);
+      let sum30 = 0;
+      let activeDays = 0;
+      hmGrid.innerHTML = '';
+      for (let i = -29; i <= 0; i++) {
+        const k = todayKey(i);
+        const count = state.dailyHistory[k] || 0;
+        sum30 += count;
+        if (count > 0) activeDays++;
+        let lv = 'lv0';
+        if (count >= goal) lv = 'lv4';
+        else if (count >= Math.max(10, Math.round(goal * 0.65))) lv = 'lv3';
+        else if (count >= Math.max(5, Math.round(goal * 0.3))) lv = 'lv2';
+        else if (count > 0) lv = 'lv1';
+
+        const cell = document.createElement('button');
+        cell.type = 'button';
+        cell.className = `hm-cell ${lv}${i === 0 ? ' is-today' : ''}`;
+        cell.textContent = k.slice(8);
+        cell.title = `${k}：学习 ${count} 词`;
+        cell.setAttribute('aria-label', `${k} 学习 ${count} 词`);
+        cell.addEventListener('click', () => {
+          const tip = $('heatmapActiveTip');
+          if (tip) {
+            tip.textContent = `${k}${i === 0 ? '（今天）' : ''}：完成 ${count} 词学习${count >= goal ? ' · 已达标 ✓' : ''}`;
+          }
+        });
+        hmGrid.appendChild(cell);
+      }
+      const sumEl = $('heatmapSummary');
+      if (sumEl) {
+        sumEl.textContent = `近 30 天共学习 ${sum30} 词 · 累计打卡 ${activeDays} 天`;
+      }
+      const todayC = state.dailyHistory[todayKey(0)] || 0;
+      const tipEl = $('heatmapActiveTip');
+      if (tipEl) {
+        tipEl.textContent = `今日（${todayKey(0)}）：已学习 ${todayC} 词 · 点击任意格子可查看当日明细`;
+      }
+    }
 
     words.forEach(w => {
       const s = state.srs[w.id];
@@ -2553,6 +2945,252 @@
     }
   }
 
+  const BATCH_STOPWORDS = new Set([
+    'the', 'and', 'for', 'with', 'that', 'this', 'these', 'those', 'from', 'have', 'has', 'had',
+    'been', 'being', 'were', 'are', 'was', 'you', 'your', 'yours', 'they', 'them', 'their', 'theirs',
+    'our', 'ours', 'she', 'her', 'hers', 'his', 'him', 'its', 'not', 'but', 'can', 'cannot', 'will',
+    'would', 'could', 'should', 'shall', 'may', 'might', 'must', 'about', 'into', 'onto', 'over',
+    'under', 'after', 'before', 'between', 'through', 'during', 'without', 'within', 'along', 'across',
+    'behind', 'beyond', 'around', 'near', 'above', 'below', 'more', 'most', 'less', 'least', 'some',
+    'many', 'much', 'very', 'just', 'also', 'only', 'then', 'than', 'when', 'where', 'what', 'which',
+    'who', 'whom', 'whose', 'why', 'how', 'all', 'any', 'both', 'each', 'every', 'few', 'other',
+    'another', 'such', 'own', 'same', 'too', 'here', 'there', 'now', 'out', 'off', 'down', 'back',
+    'again', 'once', 'still', 'even', 'ever', 'never', 'always', 'often', 'well', 'yes', 'because',
+    'while', 'since', 'until', 'unless', 'though', 'although', 'whether', 'either', 'neither', 'nor',
+    'yet', 'get', 'got', 'make', 'made', 'take', 'took', 'come', 'came', 'give', 'gave', 'went',
+    'see', 'saw', 'know', 'knew', 'say', 'said', 'use', 'used', 'one', 'two', 'three', 'four', 'five'
+  ]);
+
+  function switchDictMode(mode) {
+    state.dictMode = mode === 'batch' ? 'batch' : 'single';
+    document.querySelectorAll('#dictModeTabs .seg-btn').forEach(b => {
+      b.classList.toggle('active', b.dataset.dtab === state.dictMode);
+    });
+    $('dictSinglePanel')?.classList.toggle('hidden', state.dictMode !== 'single');
+    $('dictBatchPanel')?.classList.toggle('hidden', state.dictMode !== 'batch');
+    setTimeout(() => {
+      if (state.dictMode === 'batch') $('dictBatchInput')?.focus();
+      else $('dictSearchInput')?.focus();
+    }, 50);
+  }
+
+  function matchLocalWordWithLemma(token, wordMap) {
+    if (wordMap.has(token)) return wordMap.get(token);
+    const stems = [];
+    if (token.endsWith('ies') && token.length > 4) stems.push(token.slice(0, -3) + 'y');
+    if (token.endsWith('es') && token.length > 4) stems.push(token.slice(0, -2));
+    if (token.endsWith('s') && token.length > 3) stems.push(token.slice(0, -1));
+    if (token.endsWith('ied') && token.length > 4) stems.push(token.slice(0, -3) + 'y');
+    if (token.endsWith('ed') && token.length > 4) {
+      stems.push(token.slice(0, -2), token.slice(0, -1));
+    }
+    if (token.endsWith('ing') && token.length > 5) {
+      stems.push(token.slice(0, -3), token.slice(0, -3) + 'e');
+    }
+    for (const s of stems) {
+      if (wordMap.has(s)) return wordMap.get(s);
+    }
+    return null;
+  }
+
+  function scheduleWordForPriorityReview(wordId) {
+    if (!wordId) return;
+    if (!state.hardIds.includes(wordId)) {
+      state.hardIds.unshift(wordId);
+    }
+    const cur = getWordSrs(wordId);
+    const now = Date.now();
+    if (!cur.lastReviewed || cur.dueAt > now) {
+      state.srs[wordId] = {
+        ...cur,
+        dueAt: now - 1000,
+        lastReviewed: cur.lastReviewed || (now - DAY_MS)
+      };
+    }
+  }
+
+  async function fetchOnlineWordObject(rawWord) {
+    const clean = String(rawWord || '').trim().toLowerCase();
+    const [dictResp, zhResp] = await Promise.all([
+      fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(clean)}`),
+      fetch(`https://api.mymemory.translated.net/get?q=${encodeURIComponent(clean)}&langpair=en|zh-CN`).catch(() => null)
+    ]);
+    if (!dictResp.ok) throw new Error('在线词典未收录');
+    const data = await dictResp.json();
+    const entry = data[0];
+    const phonetic = entry.phonetic || (entry.phonetics || []).find(p => p.text)?.text || '';
+    const firstMeaning = entry.meanings?.[0];
+    const pos = firstMeaning?.partOfSpeech ? firstMeaning.partOfSpeech.slice(0, 4) + '.' : 'n./v.';
+    const enDef = firstMeaning?.definitions?.[0]?.definition || '';
+    const enEx = firstMeaning?.definitions?.[0]?.example || `Try using "${entry.word}" in a sentence today.`;
+    let zhMeaning = '';
+    if (zhResp && zhResp.ok) {
+      const zhData = await zhResp.json().catch(() => null);
+      zhMeaning = zhData?.responseData?.translatedText || '';
+    }
+    return {
+      id: `custom-${entry.word.toLowerCase().replace(/[^a-z0-9]/g, '')}-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      word: entry.word,
+      phoneticUS: phonetic,
+      phoneticUK: phonetic,
+      pos,
+      meaning: zhMeaning || enDef,
+      category: 'cet4',
+      level: '批量导入',
+      etymology: {
+        parts: `英文原释：${enDef}`,
+        explain: '来自批量生词导入联网补录，可点卡片右上角「AI 记忆法」定制专属口诀。',
+        family: (firstMeaning?.synonyms || []).slice(0, 4)
+      },
+      mnemonic: `批量导入的重点生词！大声读 3 遍 ${entry.word} 并结合例句形成语境印象。`,
+      collocations: (firstMeaning?.synonyms || []).slice(0, 3).map(s => ({ en: s, zh: '近义表达' })),
+      examples: [{ en: enEx, zh: '（在线词典例句）' }],
+      confusable: '',
+      isOnline: true
+    };
+  }
+
+  function runBatchWordImport() {
+    const raw = ($('dictBatchInput')?.value || '').trim();
+    const out = $('dictBatchResult');
+    if (!out) return;
+    if (!raw) {
+      showToast('请先粘贴英文单词表或四级阅读段落');
+      return;
+    }
+
+    const tokens = raw.match(/[a-zA-Z]{3,}/g) || [];
+    const uniqueTokens = [];
+    const seenTok = new Set();
+    for (const t of tokens) {
+      const lw = t.toLowerCase();
+      if (BATCH_STOPWORDS.has(lw) || seenTok.has(lw)) continue;
+      seenTok.add(lw);
+      uniqueTokens.push(lw);
+    }
+
+    if (uniqueTokens.length === 0) {
+      out.innerHTML = '<div class="dict-card-inner">未提取到有效英文实词（请至少输入 3 个字母以上的英文单词）。</div>';
+      return;
+    }
+
+    const allWords = getAllWords();
+    const wordMap = new Map();
+    allWords.forEach(w => {
+      const lw = w.word.toLowerCase();
+      if (!wordMap.has(lw)) wordMap.set(lw, w);
+    });
+
+    const matched = [];
+    const matchedIds = new Set();
+    const unmatched = [];
+
+    uniqueTokens.forEach(tok => {
+      const hit = matchLocalWordWithLemma(tok, wordMap);
+      if (hit) {
+        if (!matchedIds.has(hit.id)) {
+          matchedIds.add(hit.id);
+          matched.push(hit);
+          scheduleWordForPriorityReview(hit.id);
+        }
+      } else {
+        unmatched.push(tok);
+      }
+    });
+
+    if (matched.length > 0) {
+      saveState();
+    }
+
+    const matchedChipsHtml = matched.slice(0, 30).map(w =>
+      `<span class="batch-word-chip"><strong>${escapeHtml(w.word)}</strong><span>${escapeHtml((w.meaning || '').slice(0, 14))}</span></span>`
+    ).join('');
+
+    const unmatchedRowsHtml = unmatched.slice(0, 15).map(tok => `
+      <div class="batch-miss-row" data-miss-word="${escapeHtml(tok)}">
+        <strong>${escapeHtml(tok)}</strong>
+        <button class="action-chip" type="button" data-fetch-word="${escapeHtml(tok)}">联网查并入库</button>
+      </div>
+    `).join('');
+
+    out.innerHTML = `
+      <div class="dict-card-inner">
+        <div style="font-size:14.5px;font-weight:700;margin-bottom:6px;color:var(--primary);">
+          解析完成：匹配本地词库 ${matched.length} 词${unmatched.length ? ` · 词库外超纲词 ${unmatched.length} 个` : ''}
+        </div>
+        ${matched.length ? `
+          <div style="font-size:12.5px;color:var(--muted);margin-bottom:4px;">已全部加入「难词本」并设为今日立即到期复习：</div>
+          <div class="batch-chip-wrap">${matchedChipsHtml}${matched.length > 30 ? `<span class="batch-word-chip">… 等共 ${matched.length} 词</span>` : ''}</div>
+          <div class="btn-row" style="margin-bottom:${unmatched.length ? '12px' : '0'};">
+            <button class="btn btn-primary" type="button" id="btnBatchDrillNow">立即去专攻这 ${matched.length} 个词</button>
+          </div>
+        ` : ''}
+        ${unmatched.length ? `
+          <div class="sec-label" style="margin-top:8px;margin-bottom:6px;">词库外超纲词（联网一键补录到离线艾宾浩斯词库）</div>
+          <div class="btn-row" style="margin-bottom:8px;">
+            <button class="btn btn-primary-soft" type="button" id="btnBatchFetchTop5">一键联网抓取前 ${Math.min(5, unmatched.length)} 个入库</button>
+          </div>
+          <div id="batchMissList">${unmatchedRowsHtml}</div>
+        ` : ''}
+      </div>
+    `;
+
+    $('btnBatchDrillNow')?.addEventListener('click', () => {
+      $('dictModal').classList.add('hidden');
+      state.vocabCategory = 'hard';
+      document.querySelectorAll('#vocabCatPills .unit-pill').forEach(b => {
+        b.classList.toggle('active', b.dataset.cat === 'hard');
+      });
+      switchView('vocab');
+      if (matched[0]) loadWord(matched[0]);
+      else loadWord();
+    });
+
+    const handleSingleFetch = async (tok, btnEl) => {
+      if (!navigator.onLine) {
+        showToast('当前离线，联网后即可抓取词库外超纲词');
+        return false;
+      }
+      if (btnEl) { btnEl.disabled = true; btnEl.textContent = '抓取中...'; }
+      try {
+        const obj = await fetchOnlineWordObject(tok);
+        state.onlinePack.words.unshift(obj);
+        state.onlinePack.lastSync = new Date().toLocaleString('zh-CN');
+        saveOnlinePack();
+        scheduleWordForPriorityReview(obj.id);
+        saveState();
+        if (btnEl) { btnEl.textContent = '✓ 已入库'; btnEl.classList.add('in-hard'); }
+        return true;
+      } catch (_) {
+        if (btnEl) { btnEl.disabled = false; btnEl.textContent = '未查到'; }
+        return false;
+      }
+    };
+
+    out.querySelectorAll('[data-fetch-word]').forEach(btn => {
+      btn.addEventListener('click', () => handleSingleFetch(btn.dataset.fetchWord, btn));
+    });
+
+    $('btnBatchFetchTop5')?.addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      btn.textContent = '正在批量抓取...';
+      const targetBtns = Array.from(out.querySelectorAll('[data-fetch-word]')).slice(0, 5);
+      let okCount = 0;
+      for (const b of targetBtns) {
+        if (b.textContent.startsWith('✓')) continue;
+        const ok = await handleSingleFetch(b.dataset.fetchWord, b);
+        if (ok) okCount++;
+      }
+      btn.textContent = `✓ 已补录 ${okCount} 个超纲词`;
+      showToast(`已联网补录 ${okCount} 个生词并安排优先复习！`);
+    });
+
+    if (matched.length > 0) {
+      showToast(`成功匹配 ${matched.length} 词，已批量加入难词本与今日优先复习！`, 2600);
+    }
+  }
+
   // ==================== 联网词库同步 & GitHub Gist 云同步 ====================
   async function pullRemotePack(silent = false) {
     const url = ($('remotePackUrl').value || './remote_pack_sample.json').trim();
@@ -2723,13 +3361,16 @@
 
   // ==================== AI 接口（沿用经实测可靠的 Gemini 原生自动探活 + OpenAI 兼容） ====================
   function rankGeminiModel(name) {
-    let score = 0;
-    if (/2\.5-flash(?!-lite)/i.test(name)) score += 100;
-    else if (/2\.5-flash-lite/i.test(name)) score += 90;
-    else if (/2\.0-flash/i.test(name)) score += 80;
-    else if (/flash/i.test(name)) score += 70;
-    else if (/pro/i.test(name)) score += 50;
-    if (/exp|preview/i.test(name)) score -= 5;
+    const lower = String(name || '').toLowerCase();
+    const verMatch = lower.match(/gemini-(\d+)(?:\.(\d+))?/);
+    const major = verMatch ? Number(verMatch[1]) : 1;
+    const minor = verMatch && verMatch[2] ? Number(verMatch[2]) : 0;
+    let score = major * 40 + minor * 4;
+    if (/flash-lite/i.test(lower)) score += 18;
+    else if (/flash/i.test(lower)) score += 24;
+    else if (/pro/i.test(lower)) score += 8;
+    if (/exp|preview|experimental/i.test(lower)) score -= 4;
+    if (/latest/i.test(lower)) score -= 1;
     return score;
   }
 
@@ -2913,6 +3554,12 @@
     if (score > prev) {
       state.speakingScores[scoreKey] = score;
       saveState();
+      document.querySelectorAll('[data-score-key]').forEach(el => {
+        if (el.dataset.scoreKey === scoreKey) {
+          el.textContent = `最高 ${score} 分`;
+          el.classList.remove('hidden');
+        }
+      });
     }
   }
 
@@ -3123,19 +3770,28 @@
       applyTheme(cur === 'dark' ? 'light' : 'dark');
     });
 
-    // 在线查词弹窗（支持输入瞬时联想 6,500+ 词库 + 联网查生词）
+    // 在线查词与批量导入弹窗（支持瞬时联想 6,500+ 词库、联网查生词与整段批量导入）
     $('btnOpenDict').addEventListener('click', () => {
       $('dictModal').classList.remove('hidden');
-      setTimeout(() => $('dictSearchInput').focus(), 60);
+      switchDictMode(state.dictMode || 'single');
     });
     $('btnCloseDict').addEventListener('click', () => $('dictModal').classList.add('hidden'));
     $('dictModal').addEventListener('click', e => {
       if (e.target === $('dictModal')) $('dictModal').classList.add('hidden');
     });
+    $('dictModeTabs')?.addEventListener('click', e => {
+      const btn = e.target.closest('.seg-btn');
+      if (btn) switchDictMode(btn.dataset.dtab);
+    });
     $('btnDictLookup').addEventListener('click', lookupOnlineWord);
     $('dictSearchInput').addEventListener('input', renderLiveDictMatches);
     $('dictSearchInput').addEventListener('keydown', e => {
       if (e.key === 'Enter') lookupOnlineWord();
+    });
+    $('btnBatchImport')?.addEventListener('click', runBatchWordImport);
+    $('btnBatchClear')?.addEventListener('click', () => {
+      if ($('dictBatchInput')) $('dictBatchInput').value = '';
+      if ($('dictBatchResult')) $('dictBatchResult').innerHTML = '';
     });
 
     // 视图 1：背词筛选与模式
@@ -3320,7 +3976,21 @@
       rec.start();
     });
 
-    // 视图 3：测验
+    // 视图 3：综合测验与四级笔试实战
+    $('quizSubTabs')?.addEventListener('click', e => {
+      const btn = e.target.closest('.seg-btn');
+      if (!btn) return;
+      stopSpeaking();
+      $('quizSubTabs').querySelectorAll('.seg-btn').forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.quizSub = btn.dataset.qsub;
+      document.querySelectorAll('#view-quiz .sub-panel').forEach(p => {
+        p.classList.toggle('active', p.id === `qsub-${state.quizSub}`);
+      });
+      if (state.quizSub === 'cloze') renderClozeView();
+      if (state.quizSub === 'trans') renderTransView();
+    });
+
     $('btnStartQuiz').addEventListener('click', startQuiz);
     $('btnSubmitQuiz').addEventListener('click', finishQuiz);
     $('btnQuizAudio').addEventListener('click', () => {
@@ -3337,6 +4007,26 @@
     $('btnRestartQuiz').addEventListener('click', () => {
       $('quizResultCard').classList.add('hidden');
       $('quizSetupCard').classList.remove('hidden');
+    });
+
+    $('btnGradeCloze')?.addEventListener('click', gradeCloze);
+    $('btnResetCloze')?.addEventListener('click', renderClozeView);
+    $('btnAiGenCloze')?.addEventListener('click', aiGenerateCloze);
+
+    $('btnToggleTransHints')?.addEventListener('click', () => {
+      const box = $('transHintsBox');
+      if (!box) return;
+      const nowHidden = box.classList.toggle('hidden');
+      $('btnToggleTransHints').textContent = nowHidden ? '💡 显示高频词组提示' : '💡 收起高频词组提示';
+    });
+    $('transInput')?.addEventListener('input', updateTransWordCount);
+    $('btnShowTransRef')?.addEventListener('click', revealTransRef);
+    $('btnAiGradeTrans')?.addEventListener('click', aiGradeTranslation);
+    $('btnAiGenTrans')?.addEventListener('click', aiGenerateTranslation);
+    $('btnClearTrans')?.addEventListener('click', () => {
+      if ($('transInput')) $('transInput').value = '';
+      updateTransWordCount();
+      $('transAiBox')?.classList.add('hidden');
     });
 
     // 视图 4：词本与方法宝典
@@ -3366,6 +4056,14 @@
       loadWord();
     });
     $('btnExportMd').addEventListener('click', exportNotebookMarkdown);
+    $('btnPrintNotebook')?.addEventListener('click', () => {
+      const hasCards = Boolean($('notebookList')?.querySelector('.review-item'));
+      if (!hasCards) {
+        showToast('当前列表暂无词卡，先添加几个难词或收藏词再打印吧！');
+        return;
+      }
+      window.print();
+    });
 
     // 视图 5：同步与设置
     const togglePack = async (packId, enabled) => {
@@ -3518,6 +4216,11 @@
 
     // 桌面快捷键
     document.addEventListener('keydown', e => {
+      const dictOpen = $('dictModal') && !$('dictModal').classList.contains('hidden');
+      if (dictOpen) {
+        if (e.key === 'Escape') $('dictModal').classList.add('hidden');
+        return;
+      }
       if (state.view !== 'vocab') return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
       if (e.code === 'Space' && state.vocabMode === 'flashcard' && !state.wordRevealed) {
@@ -3568,7 +4271,7 @@
       pullRemotePack(true);
     }
 
-    // 注册离线优先 Service Worker v3（原子缓存应用与四六级本地词包）
+    // 注册离线优先 Service Worker v6（原子缓存应用与四六级本地词包）
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }

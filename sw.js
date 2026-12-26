@@ -1,5 +1,5 @@
-// 语境英语 · PWA 离线缓存服务 v5（本地缓存秒开 + 联网后台静默更新，断网/飞行模式/弱网 100% 可用）
-const CACHE_NAME = 'lexicon-english-pwa-v5';
+// 语境英语 · PWA 离线缓存服务 v6（本地缓存秒开 + 联网后台静默更新，断网/飞行模式/弱网 100% 可用）
+const CACHE_NAME = 'lexicon-english-pwa-v6';
 const CORE_ASSETS = [
   './',
   './index.html',

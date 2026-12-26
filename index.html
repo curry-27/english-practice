@@ -14,7 +14,8 @@
   <title>语境英语 · 科学背词与地道口语台</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'" />
+  <noscript><link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Newsreader:ital,opsz,wght@0,6..72,500;0,6..72,600;1,6..72,400&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" /></noscript>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -394,71 +395,155 @@
         </div>
       </section>
 
-      <!-- ==================== 视图 3：综合限时测验 ==================== -->
+      <!-- ==================== 视图 3：综合测验与四级笔试实战 ==================== -->
       <section class="view-panel" id="view-quiz">
-        <div class="card quiz-setup-card" id="quizSetupCard">
-          <h2 class="section-title">英语综合限时测验（大一四六级 + 口语）</h2>
-          <p class="section-desc">从词汇库与地道口语库动态抽题，检验主动回忆与真实语境辨析，做错的词自动进入你的难词本并缩短复习间隔。</p>
-
-          <div class="quiz-options-grid">
-            <div class="field">
-              <label for="quizScope">测验专项范围</label>
-              <select id="quizScope" class="select-input">
-                <option value="mixed">综合全能测验（词汇 + 听音 + 口语）</option>
-                <option value="cet4">四级核心词汇专测 (CET-4)</option>
-                <option value="cet6">六级进阶词汇专测 (CET-6)</option>
-                <option value="listen">听音辨义专项挑战（磨耳朵）</option>
-                <option value="spoken">地道口语情景应答（告别中式英语）</option>
-                <option value="hard">难词本清零专测</option>
-              </select>
-            </div>
-            <div class="field">
-              <label for="quizCount">题量与时长</label>
-              <select id="quizCount" class="select-input">
-                <option value="5">5 题快测（5 分钟）</option>
-                <option value="10" selected>10 题标准（10 分钟）</option>
-                <option value="15">15 题强化（15 分钟）</option>
-              </select>
-            </div>
+        <div class="speaking-subbar">
+          <div class="seg-group" id="quizSubTabs">
+            <button class="seg-btn active" data-qsub="vocab" type="button">词汇与口语测验</button>
+            <button class="seg-btn" data-qsub="cloze" type="button">四级选词填空</button>
+            <button class="seg-btn" data-qsub="trans" type="button">四级段落翻译</button>
           </div>
-
-          <button class="btn btn-primary btn-lg" id="btnStartQuiz" type="button">开始限时测验</button>
+          <div class="speaking-tip-inline">大一四级笔试真题风专训 · 支持离线自测与 AI 精批</div>
         </div>
 
-        <!-- 测验进行中 -->
-        <div class="card quiz-running hidden" id="quizRunningCard">
-          <div class="quiz-topbar">
-            <strong id="quizProgressText">第 1 / 10 题</strong>
-            <span class="quiz-timer" id="quizTimer">10:00</span>
-            <button class="btn btn-danger-outline" id="btnSubmitQuiz" type="button">提前交卷</button>
+        <!-- 子面板 A：词汇与口语限时测验 -->
+        <div class="sub-panel active" id="qsub-vocab">
+          <div class="card quiz-setup-card" id="quizSetupCard">
+            <h2 class="section-title">英语综合限时测验（大一四六级 + 口语）</h2>
+            <p class="section-desc">从词汇库与地道口语库动态抽题，检验主动回忆与真实语境辨析，做错的词自动进入你的难词本并缩短复习间隔。</p>
+
+            <div class="quiz-options-grid">
+              <div class="field">
+                <label for="quizScope">测验专项范围</label>
+                <select id="quizScope" class="select-input">
+                  <option value="mixed">综合全能测验（词汇 + 听音 + 口语）</option>
+                  <option value="cet4">四级核心词汇专测 (CET-4)</option>
+                  <option value="cet6">六级进阶词汇专测 (CET-6)</option>
+                  <option value="listen">听音辨义专项挑战（磨耳朵）</option>
+                  <option value="spoken">地道口语情景应答（告别中式英语）</option>
+                  <option value="hard">难词本清零专测</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="quizCount">题量与时长</label>
+                <select id="quizCount" class="select-input">
+                  <option value="5">5 题快测（5 分钟）</option>
+                  <option value="10" selected>10 题标准（10 分钟）</option>
+                  <option value="15">15 题强化（15 分钟）</option>
+                </select>
+              </div>
+            </div>
+
+            <button class="btn btn-primary btn-lg" id="btnStartQuiz" type="button">开始限时测验</button>
           </div>
 
-          <div class="quiz-prompt-box" id="quizPromptBox">
-            <span class="badge badge-soft" id="quizTypeBadge">词义辨析</span>
-            <div class="quiz-prompt-text" id="quizPromptText"></div>
-            <button class="audio-btn hidden" id="btnQuizAudio" type="button">🔊 播放本题读音</button>
+          <!-- 测验进行中 -->
+          <div class="card quiz-running hidden" id="quizRunningCard">
+            <div class="quiz-topbar">
+              <strong id="quizProgressText">第 1 / 10 题</strong>
+              <span class="quiz-timer" id="quizTimer">10:00</span>
+              <button class="btn btn-danger-outline" id="btnSubmitQuiz" type="button">提前交卷</button>
+            </div>
+
+            <div class="quiz-prompt-box" id="quizPromptBox">
+              <span class="badge badge-soft" id="quizTypeBadge">词义辨析</span>
+              <div class="quiz-prompt-text" id="quizPromptText"></div>
+              <button class="audio-btn hidden" id="btnQuizAudio" type="button">🔊 播放本题读音</button>
+            </div>
+
+            <div class="options-grid" id="quizOptions"></div>
+
+            <div class="quiz-nav-row">
+              <button class="btn btn-ghost" id="btnQuizPrev" type="button">上一题</button>
+              <div class="quiz-dots" id="quizDots"></div>
+              <button class="btn btn-primary" id="btnQuizNext" type="button">下一题</button>
+            </div>
           </div>
 
-          <div class="options-grid" id="quizOptions"></div>
-
-          <div class="quiz-nav-row">
-            <button class="btn btn-ghost" id="btnQuizPrev" type="button">上一题</button>
-            <div class="quiz-dots" id="quizDots"></div>
-            <button class="btn btn-primary" id="btnQuizNext" type="button">下一题</button>
+          <!-- 测验成绩单 -->
+          <div class="card quiz-result hidden" id="quizResultCard">
+            <div class="score-hero">
+              <div class="score-circle" id="quizScoreNum">0</div>
+              <div>
+                <h3 id="quizScoreTitle">测验完成</h3>
+                <p class="section-desc" id="quizScoreSub" style="margin-bottom: 0;"></p>
+              </div>
+              <button class="btn btn-primary" id="btnRestartQuiz" type="button">再来一套</button>
+            </div>
+            <div class="breakdown-list" id="quizBreakdown"></div>
           </div>
         </div>
 
-        <!-- 测验成绩单 -->
-        <div class="card quiz-result hidden" id="quizResultCard">
-          <div class="score-hero">
-            <div class="score-circle" id="quizScoreNum">0</div>
-            <div>
-              <h3 id="quizScoreTitle">测验完成</h3>
-              <p class="section-desc" id="quizScoreSub" style="margin-bottom: 0;"></p>
-            </div>
-            <button class="btn btn-primary" id="btnRestartQuiz" type="button">再来一套</button>
+        <!-- 子面板 B：四级选词填空 (Banked Cloze) -->
+        <div class="sub-panel" id="qsub-cloze">
+          <div class="control-bar compact-bar">
+            <div class="unit-pills" id="clozeTopicPills"></div>
+            <button class="action-chip chip-accent" id="btnAiGenCloze" type="button">✨ AI 生成全新选词填空</button>
           </div>
-          <div class="breakdown-list" id="quizBreakdown"></div>
+
+          <article class="card drill-card">
+            <div class="drill-head-row">
+              <div>
+                <h2 class="section-title" id="clozeTitle" style="margin-bottom: 4px;">四级选词填空</h2>
+                <p class="section-desc" style="margin-bottom: 0;">先判断每个空格需要的词性（动词/名词/形容词），再从词库中选词填入（已用词会自动划掉）。</p>
+              </div>
+              <span class="badge badge-primary" id="clozeTag">四级高频</span>
+            </div>
+
+            <div class="cloze-bank-wrap">
+              <div class="sec-label">备选词库（Word Bank）</div>
+              <div class="cloze-bank-grid" id="clozeBankGrid"></div>
+            </div>
+
+            <div class="cloze-passage" id="clozePassageBox"></div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnGradeCloze" type="button">提交批改与精讲</button>
+              <button class="btn btn-ghost" id="btnResetCloze" type="button">重置本题</button>
+              <span class="heatmap-summary" id="clozeScoreSummary"></span>
+            </div>
+
+            <div class="cloze-explain-box hidden" id="clozeExplainBox"></div>
+          </article>
+        </div>
+
+        <!-- 子面板 C：四级段落翻译 (15 分制) -->
+        <div class="sub-panel" id="qsub-trans">
+          <div class="control-bar compact-bar">
+            <div class="unit-pills" id="transTopicPills"></div>
+            <button class="action-chip chip-accent" id="btnAiGenTrans" type="button">✨ AI 出新翻译真题</button>
+          </div>
+
+          <article class="card drill-card">
+            <div class="drill-head-row">
+              <div>
+                <h2 class="section-title" id="transTitle" style="margin-bottom: 4px;">四级段落汉译英</h2>
+                <p class="section-desc" style="margin-bottom: 0;">按大学英语四级 15 分制标准训练，写完可直接核对参考译文与采分点，或让 AI 逐句精批打分。</p>
+              </div>
+              <span class="badge badge-primary" id="transTag">四级真题风</span>
+            </div>
+
+            <div class="trans-zh-box" id="transZhText"></div>
+
+            <div class="btn-row" style="margin-bottom: 10px;">
+              <button class="action-chip" id="btnToggleTransHints" type="button">💡 显示高频词组提示</button>
+            </div>
+            <div class="trans-hints-box hidden" id="transHintsBox"></div>
+
+            <textarea id="transInput" class="trans-textarea" rows="5" placeholder="在此输入你的英文段落翻译（建议注意时态一致、固定搭配和非谓语连接）..."></textarea>
+
+            <div class="trans-footer-row">
+              <span class="trans-word-count" id="transWordCount">已写 0 词 · 四级建议 60–95 词</span>
+              <div class="btn-row">
+                <button class="btn btn-primary-soft" id="btnShowTransRef" type="button">核对参考译文 &amp; 采分点</button>
+                <button class="btn btn-accent" id="btnAiGradeTrans" type="button">✨ AI 按四级 15 分制精批</button>
+                <button class="btn btn-ghost" id="btnClearTrans" type="button">清空</button>
+              </div>
+            </div>
+
+            <div class="trans-ref-box hidden" id="transRefBox"></div>
+            <div class="ai-reply-box hidden" id="transAiBox" style="margin-top: 14px;"></div>
+          </article>
         </div>
       </section>
 
@@ -474,6 +559,7 @@
           <div class="review-actions" id="notebookListActions">
             <button class="btn btn-primary" id="btnDrillHard" type="button">一键专攻难词</button>
             <button class="btn btn-primary-soft" id="btnExportMd" type="button">导出复习讲义 (.md)</button>
+            <button class="btn btn-ghost" id="btnPrintNotebook" type="button">打印复习卡</button>
           </div>
         </div>
 
@@ -485,6 +571,26 @@
         <!-- 记忆曲线与大一四六级备考进度 -->
         <div class="hidden" id="notebookStatsPanel">
           <div class="analytics-grid">
+            <div class="card analytics-card heatmap-card">
+              <div class="heatmap-head">
+                <h3 style="margin: 0;">近 30 天学习打卡热力图</h3>
+                <span class="heatmap-summary" id="heatmapSummary">近 30 天共学习 0 词 · 打卡 0 天</span>
+              </div>
+              <div class="heatmap-grid" id="heatmapGrid"></div>
+              <div class="heatmap-foot">
+                <span id="heatmapActiveTip">点击任意日期格子查看当日背词量（橙框为今天）</span>
+                <div class="heatmap-legend" aria-label="强度图例">
+                  <span>少</span>
+                  <span class="hm-swatch lv0"></span>
+                  <span class="hm-swatch lv1"></span>
+                  <span class="hm-swatch lv2"></span>
+                  <span class="hm-swatch lv3"></span>
+                  <span class="hm-swatch lv4"></span>
+                  <span>多</span>
+                </div>
+              </div>
+            </div>
+
             <div class="card analytics-card">
               <h3>大一英语成长路线与掌握分布</h3>
               <p class="section-desc" id="stageAdviceText">阶段目标：大一打基础 · 首战稳过四级 (CET-4)</p>
@@ -679,19 +785,41 @@
     </main>
   </div>
 
-  <!-- 联网查词 & 一键入库弹窗 -->
+  <!-- 联网查词 & 批量导入生词弹窗 -->
   <div class="modal-backdrop hidden" id="dictModal" role="dialog" aria-modal="true" aria-labelledby="dictModalTitle">
     <div class="modal-card">
       <div class="modal-head">
-        <h3 id="dictModalTitle">在线查词 · 一键加入你的艾宾浩斯词库</h3>
+        <h3 id="dictModalTitle">查词入库 · 批量导入课本/阅读生词</h3>
         <button class="icon-close" id="btnCloseDict" type="button" aria-label="关闭">✕</button>
       </div>
-      <div class="assist-row" style="margin-top: 0;">
-        <input type="text" id="dictSearchInput" class="text-input" placeholder="输入英文或中文瞬时检索 6,500+ 词库（生词点查询联网抓取）..." />
-        <button class="btn btn-primary" id="btnDictLookup" type="button">联网查词</button>
+
+      <div class="seg-group" id="dictModeTabs" style="margin-bottom: 12px;">
+        <button class="seg-btn active" data-dtab="single" type="button">单查 / 秒搜词库</button>
+        <button class="seg-btn" data-dtab="batch" type="button">批量导入生词表</button>
       </div>
-      <div class="dict-result" id="dictResult">
-        <p class="section-desc" style="margin: 12px 0 0;">打字即可秒搜内置 6,500+ 四六级与口语词库；若遇到更生僻的词，点「联网查词」自动抓取音标、音频、释义并一键加入离线艾宾浩斯词库。</p>
+
+      <!-- 面板 1：单查秒搜 -->
+      <div id="dictSinglePanel">
+        <div class="assist-row" style="margin-top: 0;">
+          <input type="text" id="dictSearchInput" class="text-input" placeholder="输入英文或中文瞬时检索 6,500+ 词库（生词点查询联网抓取）..." />
+          <button class="btn btn-primary" id="btnDictLookup" type="button">联网查词</button>
+        </div>
+        <div class="dict-result" id="dictResult">
+          <p class="section-desc" style="margin: 12px 0 0;">打字即可秒搜内置 6,500+ 四六级与口语词库；若遇到更生僻的词，点「联网查词」自动抓取音标、音频、释义并一键加入离线艾宾浩斯词库。</p>
+        </div>
+      </div>
+
+      <!-- 面板 2：批量导入生词 -->
+      <div id="dictBatchPanel" class="hidden">
+        <p class="section-desc" style="margin: 0 0 10px; font-size: 13px;">
+          直接粘贴大学英语课本生词表、四级阅读段落或生词清单（换行、逗号或整段英文都行），自动匹配 6,500+ 离线词库并批量加入「难词本 + 立即安排优先复习」，词库外的超纲词可一键联网补录。
+        </p>
+        <textarea id="dictBatchInput" class="batch-textarea" rows="5" placeholder="示例：直接粘贴一段英文文章或每行一个单词：&#10;procrastinate&#10;ubiquitous, resilient, significant..."></textarea>
+        <div class="btn-row" style="margin-top: 10px;">
+          <button class="btn btn-primary" id="btnBatchImport" type="button">解析并加入优先复习</button>
+          <button class="btn btn-ghost" id="btnBatchClear" type="button">清空</button>
+        </div>
+        <div class="dict-result" id="dictBatchResult"></div>
       </div>
     </div>
   </div>

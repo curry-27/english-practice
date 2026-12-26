@@ -2550,6 +2550,234 @@ window.EnglishBank = (function () {
     ]
   };
 
+  // ==================== 四级笔试专项：选词填空 (Banked Cloze) ====================
+  const CET4_CLOZE = [
+    {
+      id: 'cloze-ai-campus',
+      title: '真题风 · 校园里的 AI 工具与自主学习',
+      tag: '大一四级高频 · 科技教育',
+      wordBank: [
+        { key: 'A', word: 'efficient', pos: 'adj.', zh: '高效的' },
+        { key: 'B', word: 'rely', pos: 'v.', zh: '依赖' },
+        { key: 'C', word: 'perspective', pos: 'n.', zh: '视角/观点' },
+        { key: 'D', word: 'acquire', pos: 'v.', zh: '习得/获得' },
+        { key: 'E', word: 'significant', pos: 'adj.', zh: '显著的' },
+        { key: 'F', word: 'hesitate', pos: 'v.', zh: '犹豫' },
+        { key: 'G', word: 'maintain', pos: 'v.', zh: '维持/保持' },
+        { key: 'H', word: 'crucial', pos: 'adj.', zh: '至关重要的' }
+      ],
+      segments: [
+        'In recent years, artificial intelligence has brought ',
+        ' changes to university campuses. Many freshmen now use smart learning apps to practice speaking and ',
+        ' new vocabulary in a much more ',
+        ' way. However, educators warn that students should not ',
+        ' blindly on AI to finish essays. Instead, it is ',
+        ' to treat technology as a supportive partner while continuing to ',
+        ' independent thinking.'
+      ],
+      answers: ['E', 'D', 'A', 'B', 'H', 'G'],
+      explanations: [
+        '第 1 空修饰复数名词 changes，需填形容词，结合语境“带来显著变化”，选 E (significant)。',
+        '第 2 空由 and 与前文动词 practice 并列，搭配名词 vocabulary（习得词汇），选 D (acquire)。',
+        '第 3 空前有 more、后有名词 way，需填形容词表示“更高效的方式”，选 A (efficient)。',
+        '第 4 空前有 should not（后接动词原形）、后有介词 on，固定搭配 rely on（依赖），选 B (rely)。',
+        '第 5 空经典四级句型 It is + adj. + to do，表示“至关重要的”，选 H (crucial)。',
+        '第 6 空位于 continue to 之后需填动词原形，搭配 independent thinking（保持独立思考），选 G (maintain)。'
+      ]
+    },
+    {
+      id: 'cloze-memory',
+      title: '真题风 · 科学记忆与艾宾浩斯遗忘曲线',
+      tag: '四级必考 · 心理与学习',
+      wordBank: [
+        { key: 'A', word: 'consistent', pos: 'adj.', zh: '持续稳定的' },
+        { key: 'B', word: 'enhance', pos: 'v.', zh: '增强/提升' },
+        { key: 'C', word: 'inevitable', pos: 'adj.', zh: '不可避免的' },
+        { key: 'D', word: 'approach', pos: 'n.', zh: '方法/途径' },
+        { key: 'E', word: 'tendency', pos: 'n.', zh: '倾向' },
+        { key: 'F', word: 'demonstrate', pos: 'v.', zh: '证明/表明' },
+        { key: 'G', word: 'fluctuate', pos: 'v.', zh: '波动' },
+        { key: 'H', word: 'context', pos: 'n.', zh: '语境/上下文' }
+      ],
+      segments: [
+        'Forgetting new English words soon after reading them is completely natural and almost ',
+        '. Cognitive studies clearly ',
+        ' that cramming the night before an exam rarely works. A far better ',
+        ' to long-term retention is spaced repetition combined with learning words in real ',
+        '. Spending just fifteen ',
+        ' minutes every day will steadily ',
+        ' both your vocabulary and your confidence.'
+      ],
+      answers: ['C', 'F', 'D', 'H', 'A', 'B'],
+      explanations: [
+        '第 1 空与 natural 并列作表语，需填形容词表示“几乎不可避免”，选 C (inevitable)。',
+        '第 2 空缺句子主谓动词，主语 Cognitive studies 为复数，“研究表明”四级高频词选 F (demonstrate)。',
+        '第 3 空后紧跟介词 to（…的方法），固定搭配 an approach to...，选 D (approach)。',
+        '第 4 空前有 real，搭配 in real context（在真实语境中），选 H (context)。',
+        '第 5 空修饰名词 minutes，强调每天坚持不间断的15分钟，选 A (consistent)。',
+        '第 6 空位于 will steadily 后需填动词原形，表示“稳步提升词汇与自信”，选 B (enhance)。'
+      ]
+    },
+    {
+      id: 'cloze-green-campus',
+      title: '真题风 · 低碳校园与绿色生活方式',
+      tag: '四级常考 · 环保社会',
+      wordBank: [
+        { key: 'A', word: 'participate', pos: 'v.', zh: '参与' },
+        { key: 'B', word: 'promote', pos: 'v.', zh: '倡导/推广' },
+        { key: 'C', word: 'economical', pos: 'adj.', zh: '省钱实惠的' },
+        { key: 'D', word: 'available', pos: 'adj.', zh: '可用的/方便的' },
+        { key: 'E', word: 'consequence', pos: 'n.', zh: '后果' },
+        { key: 'F', word: 'contribute', pos: 'v.', zh: '促成/贡献' },
+        { key: 'G', word: 'awkward', pos: 'adj.', zh: '尴尬的' },
+        { key: 'H', word: 'potential', pos: 'n./adj.', zh: '潜力/潜在的' }
+      ],
+      segments: [
+        'More universities are launching green initiatives to ',
+        ' low-carbon habits among college students. Shared bicycles are widely ',
+        ' outside dormitories and lecture halls, offering a fast and ',
+        ' way to commute across campus. When thousands of students actively ',
+        ' in small daily actions like bringing reusable cups, these efforts ',
+        ' directly to a cleaner environment for everyone.'
+      ],
+      answers: ['B', 'D', 'C', 'A', 'F'],
+      explanations: [
+        '第 1 空位于不定式 to 后，“倡导低碳习惯”选动词 B (promote)。',
+        '第 2 空位于 are widely 后需填形容词，widely available（随处可得/广泛提供）为四级核心搭配，选 D (available)。',
+        '第 3 空与 fast 并列修饰 way，表示“快捷又省钱”，注意不要误用 economic，选 C (economical)。',
+        '第 4 空后紧跟介词 in，固定搭配 participate in（积极参与），选 A (participate)。',
+        '第 5 空后紧跟介词 to（直接促成更洁净的环境），固定搭配 contribute to，选 F (contribute)。'
+      ]
+    },
+    {
+      id: 'cloze-college-balance',
+      title: '真题风 · 大学兼职与学业平衡',
+      tag: '大一生活 · 成长规划',
+      wordBank: [
+        { key: 'A', word: 'prioritize', pos: 'v.', zh: '排优先级' },
+        { key: 'B', word: 'overwhelmed', pos: 'adj.', zh: '压力山大的' },
+        { key: 'C', word: 'adapt', pos: 'v.', zh: '适应' },
+        { key: 'D', word: 'sensible', pos: 'adj.', zh: '明智理智的' },
+        { key: 'E', word: 'resilient', pos: 'adj.', zh: '有韧性的' },
+        { key: 'F', word: 'dilemma', pos: 'n.', zh: '两难困境' },
+        { key: 'G', word: 'recharge', pos: 'v.', zh: '充电回血' },
+        { key: 'H', word: 'loose', pos: 'adj.', zh: '宽松的' }
+      ],
+      segments: [
+        'Many college freshmen face a common ',
+        ': should they take a part-time job or focus purely on coursework? Without careful planning, it is easy to feel ',
+        ' during exam weeks. A ',
+        ' solution is to ',
+        ' core classes first while keeping weekends free enough to rest and ',
+        '. Over time, learning to ',
+        ' to a busy schedule builds real independence.'
+      ],
+      answers: ['F', 'B', 'D', 'A', 'G', 'C'],
+      explanations: [
+        '第 1 空前有 a common，后有冒号引出二选一问题，“常见两难困境”选名词 F (dilemma)。',
+        '第 2 空在感官动词 feel 后需填形容词，表示“考试周压力山大喘不过气”，选 B (overwhelmed)。',
+        '第 3 空修饰名词 solution，“明智理智的解决办法”选 D (sensible)。',
+        '第 4 空在不定式 to 后，“优先处理核心课程”选 A (prioritize)。',
+        '第 5 空与 rest 并列，“休息并充电回血”选 G (recharge)。',
+        '第 6 空后紧跟介词 to，固定搭配 adapt to（适应忙碌的日程），选 C (adapt)。'
+      ]
+    }
+  ];
+
+  // ==================== 四级笔试专项：段落汉译英 (15分制) ====================
+  const CET4_TRANSLATIONS = [
+    {
+      id: 'trans-campus-lib',
+      title: '大学图书馆与移动学习（校园类高频）',
+      tag: '四级预测 · 校园学习',
+      zh: '如今，越来越多的中国大学生习惯在手机上利用碎片时间学习英语。除了传统的纸质课本外，许多校园图书馆还提供免费的无线网络和安静的讨论区。通过合理安排每天的学习计划，大一新生不仅能够稳步扩大词汇量，还能在轻松的环境中提升口语自信。',
+      hints: [
+        '利用碎片时间：make use of fragmented time / spare moments',
+        '除了……之外：in addition to / apart from',
+        '合理安排计划：arrange a reasonable study plan / schedule wisely',
+        '稳步扩大词汇量：steadily expand one’s vocabulary'
+      ],
+      reference: 'Nowadays, an increasing number of Chinese college students are accustomed to learning English on their smartphones during fragmented time. In addition to traditional printed textbooks, many campus libraries also provide free Wi-Fi and quiet discussion areas. By arranging a reasonable daily study plan, freshmen can not only steadily expand their vocabulary, but also build confidence in spoken English in a relaxed environment.',
+      scoringPoints: [
+        '主语升级：用 an increasing number of 替代低级的 more and more；',
+        '高分短语：be accustomed to doing（习惯于做某事，注意 to 后加动名词！）；',
+        '并列结构：not only ... but also ... 连接两个核心动词短语（expand vocabulary / build confidence）；',
+        '避坑提醒：“无线网络”直接写 Wi-Fi 或 wireless network，“大一新生”用地道词 freshmen。'
+      ]
+    },
+    {
+      id: 'trans-hsr',
+      title: '中国高铁与便捷出行（科技民生高频）',
+      tag: '四级真题风 · 交通科技',
+      zh: '中国的高速铁路网络在过去十多年里取得了显著发展，已成为人们日常出行的首选方式之一。高铁不仅速度快、准点率高，而且乘坐体验非常舒适。如今，大学生只需在手机上轻轻一点，就能轻松买票，在几小时内往返于校园和家乡之间。',
+      hints: [
+        '取得显著发展：make significant progress / achieve remarkable development',
+        '首选方式之一：one of the top choices / preferred means of travel',
+        '准点率高：highly punctual / high punctuality',
+        '往返于……之间：travel back and forth between A and B'
+      ],
+      reference: 'China’s high-speed railway network has achieved remarkable development over the past decade, becoming one of the preferred ways for daily travel. High-speed trains are not only fast and highly punctual, but also offer a very comfortable riding experience. Today, college students can easily buy tickets with just a tap on their phones and travel back and forth between campus and home within a few hours.',
+      scoringPoints: [
+        '时态采分点：“在过去十多年里”必用现在完成时 has achieved ... over the past decade；',
+        '非谓语加分：用现在分词 becoming ... 作结果状语，避免全是短碎句；',
+        '地道表达：“手机轻轻一点”译成 with just a tap on their phones 比 click 更贴合手机端语境！'
+      ]
+    },
+    {
+      id: 'trans-midautumn',
+      title: '中秋节与家庭团聚（传统文化必考）',
+      tag: '四级必考 · 传统文化',
+      zh: '中秋节是中国最重要的传统节日之一，通常在农历八月十五庆祝。这一天，无论离家多远，人们都会尽量赶回家与家人团聚，一起赏月、吃月饼。对于离家求学的大学生而言，即使不能亲自回家，一通温暖的视频通话也能传递深深的思念与祝福。',
+      hints: [
+        '农历八月十五：the 15th day of the eighth lunar month',
+        '无论多远：no matter how far away ...',
+        '赏月：admire the full moon',
+        '传递思念与祝福：convey deep longing and best wishes'
+      ],
+      reference: 'The Mid-Autumn Festival is one of China’s most important traditional holidays, usually celebrated on the 15th day of the eighth lunar month. On this day, no matter how far away they are from home, people try their best to reunite with their families, admiring the full moon and sharing mooncakes together. For college students studying away from home, even if they cannot return in person, a warm video call can still convey deep longing and heartfelt wishes.',
+      scoringPoints: [
+        '日期介词：具体到某一天必须用介词 on（on the 15th day...）；',
+        '被动简化：usually celebrated on... 过去分词作定语非常地道；',
+        '让步状语：no matter how far away... + even if... 两个经典从句撑起高分骨架。'
+      ]
+    },
+    {
+      id: 'trans-mobile-pay',
+      title: '移动支付与智慧生活（社会热点高频）',
+      tag: '四级真题风 · 数字生活',
+      zh: '如今，移动支付在中国已经无处不在，从校园食堂到街边小店几乎都能扫码付款。这种便捷的支付方式大大节省了结账时间，也让人们出门不再需要随身携带大量现金。与此同时，越来越多人也开始重视个人隐私与支付安全。',
+      hints: [
+        '无处不在：ubiquitous / everywhere',
+        '扫码付款：pay by scanning a QR code',
+        '随身携带现金：carry a lot of cash around',
+        '重视……：attach great importance to / pay close attention to'
+      ],
+      reference: 'Today, mobile payment has become ubiquitous across China, allowing people to pay by scanning a QR code everywhere from campus canteens to small street shops. This convenient approach saves checkout time significantly and frees people from having to carry large amounts of cash around. Meanwhile, an increasing number of users are also attaching great importance to personal privacy and payment security.',
+      scoringPoints: [
+        '亮点词活用：正好用上刚才背过的四级高频词 ubiquitous（无处不在）、approach（方式）、significantly（显著地）！',
+        '动词升级：“让人们不再需要”用 frees people from having to... 表达超高级；',
+        '固定搭配：attach great importance to（高度重视）是四六级翻译写作金牌句型。'
+      ]
+    },
+    {
+      id: 'trans-volunteer',
+      title: '大学生志愿服务与个人成长（青年主题）',
+      tag: '大一四级 · 社会实践',
+      zh: '越来越多的大学生在课余时间积极参与志愿服务活动，例如支教、环保宣传或社区帮扶。参与志愿工作不仅能为社会贡献一份力量，还能帮助年轻人拓宽视野、学会与不同背景的人合作。这些宝贵的经历往往会成为大学生活中难忘的里程碑。',
+      hints: [
+        '课余时间：in one’s spare time / outside of class',
+        '积极参与：actively participate in',
+        '拓宽视野：broaden one’s perspective / horizons',
+        '难忘的里程碑：an unforgettable milestone'
+      ],
+      reference: 'More and more college students actively participate in volunteer services in their spare time, such as tutoring, environmental campaigns, or community support. Taking part in volunteer work not only contributes to society, but also helps young people broaden their perspectives and learn to cooperate with people from diverse backgrounds. These valuable experiences often become unforgettable milestones in college life.',
+      scoringPoints: [
+        '动名词作主语：Taking part in volunteer work ... 后接单数谓语 contributes / helps，语法零失误；',
+        '高频词汇连用：participate in / contribute to / broaden perspectives / milestones 全是本平台核心四级词！'
+      ]
+    }
+  ];
+
   return {
     PACK_VERSION,
     VOCAB_CATEGORIES,
@@ -2557,6 +2785,8 @@ window.EnglishBank = (function () {
     SPOKEN_CATEGORIES,
     SPOKEN_EXPRESSIONS,
     DIALOGUES,
-    GUIDES
+    GUIDES,
+    CET4_CLOZE,
+    CET4_TRANSLATIONS
   };
 })();
