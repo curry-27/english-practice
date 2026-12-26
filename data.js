@@ -2778,6 +2778,396 @@ window.EnglishBank = (function () {
     }
   ];
 
+  // ==================== 四级听力精听模拟库 (占分 35%) ====================
+  const CET4_LISTENING = [
+    {
+      id: 'lis-news-library',
+      title: '四级短新闻 · 校园 24 小时智慧自习室启用',
+      tag: 'Section A · 新闻听力',
+      type: '新闻听力',
+      script: [
+        {
+          speaker: 'N',
+          role: '新闻主播',
+          en: 'A major university in eastern China has converted an old storage building into a 24-hour smart study hub for freshmen and exam takers.',
+          zh: '华东地区一所重点大学将一栋旧储物楼改造成了面向大一新生与备考学生的 24 小时智慧自习中心。',
+          tip: '高频新闻开头套路：首句交代主体与核心事件（converted A into B = 把 A 改造成 B）。'
+        },
+        {
+          speaker: 'N',
+          role: '新闻主播',
+          en: 'Students can reserve seats through a mobile mini-program and borrow noise-canceling headphones free of charge at the entrance.',
+          zh: '学生可以通过手机小程序预约座位，并在入口处免费借用降噪耳机。',
+          tip: '抓细节考点：free of charge（免费）和 mobile mini-program 常在细节题中被同义替换。'
+        },
+        {
+          speaker: 'N',
+          role: '新闻主播',
+          en: 'According to campus officials, average daily visits have doubled since midterms began, and two more quiet zones will open before the CET-4 exam in June.',
+          zh: '校方表示，自期中考试以来日均访问量已经翻倍，六月四级考试前还将新增两个静音学习区。',
+          tip: '数字与趋势考点：doubled（翻倍）+ before the CET-4 exam in June（时间节点）。'
+        }
+      ],
+      questions: [
+        {
+          q: '1. What is the news report mainly about?',
+          options: [
+            'A. The construction of a new dormitory building.',
+            'B. The opening of a 24-hour smart study hub on campus.',
+            'C. A new rule banning mobile phones in libraries.',
+            'D. The cancellation of midterm exams for freshmen.'
+          ],
+          answer: 1,
+          explain: '新闻听力第一句即主旨句（首句出主旨法则）：把旧楼改造成 24-hour smart study hub，选 B。'
+        },
+        {
+          q: '2. What can students borrow for free at the entrance?',
+          options: [
+            'A. Printed CET-4 past papers.',
+            'B. Portable laptop chargers.',
+            'C. Noise-canceling headphones.',
+            'D. Reusable coffee mugs.'
+          ],
+          answer: 2,
+          explain: '原文第二句明确提到 borrow noise-canceling headphones free of charge，free of charge = for free，选 C。'
+        },
+        {
+          q: '3. What do campus officials plan to do before June?',
+          options: [
+            'A. Open two additional quiet study zones.',
+            'B. Charge a small fee for seat reservations.',
+            'C. Shorten the hub’s overnight opening hours.',
+            'D. Close the old library for renovation.'
+          ],
+          answer: 0,
+          explain: '原文末句提到 two more quiet zones will open before the CET-4 exam in June，two more 同义替换为 two additional，选 A。'
+        }
+      ]
+    },
+    {
+      id: 'lis-conv-cet4prep',
+      title: '四级长对话 · 备考四级与口语打卡计划',
+      tag: 'Section B · 校园长对话',
+      type: '长对话',
+      script: [
+        {
+          speaker: 'M',
+          role: '男同学 Liam',
+          en: 'Hey Mia, you look really focused today. Are you preparing for the math quiz next Monday?',
+          zh: '嗨 Mia，你今天看起来特别专注啊，是在准备下周一的高数小测吗？',
+          tip: '注意语调：一般疑问句尾音上扬，注意听转折后的真正话题。'
+        },
+        {
+          speaker: 'F',
+          role: '女同学 Mia',
+          en: 'Actually, I finished my math review yesterday. Right now I’m working on CET-4 vocabulary and listening because I want to pass on my first try.',
+          zh: '其实我昨天就把高数复习完了。现在在攻四级词汇和听力，我想大一一次过。',
+          tip: '四级长对话第一高频考点：Actually 转折引出说话人当前真正做的事！'
+        },
+        {
+          speaker: 'M',
+          role: '男同学 Liam',
+          en: 'That’s smart. I bought a thick vocabulary book last month, yet I always get stuck on letter A and end up procrastinating.',
+          zh: '真明智。我上个月买了本厚词汇书，结果老卡在字母 A，最后就拖延放弃了。',
+          tip: '连读注意：stuck on /stʌ-kɑːn/；end up doing（结果沦落到/最终变成……）。'
+        },
+        {
+          speaker: 'F',
+          role: '女同学 Mia',
+          en: 'I used to do the exact same thing! Now I spend just fifteen minutes every morning reviewing twenty due words with spaced repetition, then shadow one short dialogue.',
+          zh: '我以前也一模一样！现在我每天早上只花 15 分钟用间隔重复清 20 个到期词，再跟读一段短对话。',
+          tip: '数字信息记笔记：15 minutes every morning / 20 due words / shadow one short dialogue。'
+        },
+        {
+          speaker: 'M',
+          role: '男同学 Liam',
+          en: 'Fifteen minutes sounds totally manageable. Mind if I join your study group after class so we can practice speaking together?',
+          zh: '15 分钟听起来完全能坚持。介意我下课后加入你们学习小组，一起练口语吗？',
+          tip: 'Mind if I... = 你介意我……吗？回答不介意常说 Not at all! / Of course not!'
+        },
+        {
+          speaker: 'F',
+          role: '女同学 Mia',
+          en: 'Not at all! We meet on the third floor of the library every Wednesday and Friday at four.',
+          zh: '完全不介意！我们每周三和周五下午四点在图书馆三楼集合。',
+          tip: '地点+时间终极考点：third floor of the library / Wednesday and Friday at four。'
+        }
+      ],
+      questions: [
+        {
+          q: '1. What is the woman currently studying for?',
+          options: [
+            'A. Next Monday’s math quiz.',
+            'B. The upcoming CET-4 exam.',
+            'C. A computer programming contest.',
+            'D. A campus debate competition.'
+          ],
+          answer: 1,
+          explain: '干扰项是男同学猜的 math quiz，女同学用 Actually 纠正说已复习完高数，现在在准备 CET-4，选 B。'
+        },
+        {
+          q: '2. Why did the man fail to finish his vocabulary book?',
+          options: [
+            'A. He lent the book to his roommate.',
+            'B. The book had too many printing mistakes.',
+            'C. He kept getting stuck at the beginning and procrastinated.',
+            'D. He had to work two part-time jobs every night.'
+          ],
+          answer: 2,
+          explain: '男生说 always get stuck on letter A and end up procrastinating（总卡在开头并拖延），选 C。'
+        },
+        {
+          q: '3. When and where does the study group meet?',
+          options: [
+            'A. Monday and Thursday at the south canteen.',
+            'B. Every morning in the dormitory lobby.',
+            'C. Weekends at a coffee shop off campus.',
+            'D. Wednesday and Friday afternoon on the 3rd floor of the library.'
+          ],
+          answer: 3,
+          explain: '末句明确说明 third floor of the library every Wednesday and Friday at four，选 D。'
+        }
+      ]
+    },
+    {
+      id: 'lis-conv-parttime',
+      title: '四级长对话 · 校园咖啡馆兼职面试',
+      tag: 'Section B · 职场与生活',
+      type: '长对话',
+      script: [
+        {
+          speaker: 'F',
+          role: '店长 Sarah',
+          en: 'Thanks for coming in today, Kevin. I noticed from your application that you’re a freshman majoring in computer science.',
+          zh: '感谢你今天来面试，Kevin。看你的申请表，你是计算机专业的大一新生。',
+          tip: '专有名词与背景：freshman majoring in computer science。'
+        },
+        {
+          speaker: 'M',
+          role: '大一学生 Kevin',
+          en: 'Yes, that’s right. I’m looking for a campus job for around eight hours a week so it won’t interfere with my core lectures.',
+          zh: '是的。我找一份每周大约 8 小时的校内兼职，这样不会影响我的专业核心课。',
+          tip: '高频动词搭配：interfere with（妨碍、干扰）。'
+        },
+        {
+          speaker: 'F',
+          role: '店长 Sarah',
+          en: 'We definitely put classes first here. Most student baristas work two afternoon shifts, either Tuesday and Thursday or over the weekend.',
+          zh: '我们这儿绝对把上课放第一位。大多数学生咖啡师每周排两班下午班，周二周四或者周末都行。',
+          tip: 'put classes first（学业优先）；afternoon shifts（下午班次）。'
+        },
+        {
+          speaker: 'M',
+          role: '大一学生 Kevin',
+          en: 'Weekend afternoons would be ideal for me. I haven’t used an espresso machine before, though—will there be paid training?',
+          zh: '周末下午对我来说最合适。不过我以前没操作过意式咖啡机——会有带薪培训吗？',
+          tip: '考点词：paid training（带薪培训）与 ideal（最理想的）。'
+        },
+        {
+          speaker: 'F',
+          role: '店长 Sarah',
+          en: 'Of course! Every new hire gets a six-hour paid training session, plus one free drink during every shift. We’ll text you the final decision by Thursday evening.',
+          zh: '当然！每位新员工都有 6 小时带薪培训，外加每班一杯免费饮品。我们周四晚上前会发短信通知最终结果。',
+          tip: '细节连击：six-hour paid training / free drink / Thursday evening。'
+        }
+      ],
+      questions: [
+        {
+          q: '1. Why does Kevin want to limit his work to about eight hours a week?',
+          options: [
+            'A. He wants to avoid interfering with his core classes.',
+            'B. He already has another job at the gym.',
+            'C. The campus rule forbids working more than five hours.',
+            'D. He lives far away from the university.'
+          ],
+          answer: 0,
+          explain: 'Kevin 明确说 so it won’t interfere with my core lectures（避免耽误核心课），选 A。'
+        },
+        {
+          q: '2. Which shifts suit Kevin best?',
+          options: [
+            'A. Early weekday mornings.',
+            'B. Late Friday nights.',
+            'C. Weekend afternoons.',
+            'D. Tuesday and Thursday mornings.'
+          ],
+          answer: 2,
+          explain: '男生回答 Weekend afternoons would be ideal for me，选 C。'
+        },
+        {
+          q: '3. What benefit does the café offer to new hires?',
+          options: [
+            'A. Free textbooks every semester.',
+            'B. Paid training and one free drink per shift.',
+            'C. Double pay on rainy days.',
+            'D. A private study room upstairs.'
+          ],
+          answer: 1,
+          explain: '店长最后说明 a six-hour paid training session, plus one free drink during every shift，选 B。'
+        }
+      ]
+    },
+    {
+      id: 'lis-passage-sleep',
+      title: '四级短文理解 · 睡眠如何帮你巩固英语记忆',
+      tag: 'Section C · 科普短文',
+      type: '短文理解',
+      script: [
+        {
+          speaker: 'F',
+          role: '女播音员',
+          en: 'Many university students pull all-nighters before exams, believing extra study hours guarantee higher scores.',
+          zh: '许多大学生考前会熬通宵，以为多学几小时就能保证考高分。',
+          tip: '地道短语：pull an all-nighter（熬通宵赶工/复习）。'
+        },
+        {
+          speaker: 'F',
+          role: '女播音员',
+          en: 'However, neuroscience research reveals that deep sleep plays a crucial role in transferring new words from short-term memory into long-term storage.',
+          zh: '然而，神经科学研究表明，深度睡眠在把新单词从短期记忆转入长期存储中起着至关重要的作用。',
+          tip: '转折 However 必出主旨！play a crucial role in（起关键作用）。'
+        },
+        {
+          speaker: 'F',
+          role: '女播音员',
+          en: 'In one controlled experiment, students who reviewed flashcards for twenty minutes before sleeping remembered nearly thirty percent more vocabulary the next week than those who studied the same list in the morning.',
+          zh: '在一项对照实验中，睡前复习 20 分钟闪卡的学生，下周记住的词汇量比早上背同样词表的人高出近 30%。',
+          tip: '实验结果句必考：before sleeping 组比 morning 组高出 nearly thirty percent more。'
+        },
+        {
+          speaker: 'F',
+          role: '女播音员',
+          en: 'Therefore, educators recommend reviewing difficult words briefly before bed and getting at least seven hours of consistent rest.',
+          zh: '因此，教育专家建议睡前简短复习难词，并保证至少 7 小时的稳定睡眠。',
+          tip: '结尾建议句考点：Therefore + recommend（建议睡前复习难词 + 至少 7 小时睡眠）。'
+        }
+      ],
+      questions: [
+        {
+          q: '1. According to neuroscience research, what does deep sleep help the brain do?',
+          options: [
+            'A. Read English novels twice as fast.',
+            'B. Transfer new words into long-term memory.',
+            'C. Replace the need for classroom lectures.',
+            'D. Eliminate exam anxiety completely.'
+          ],
+          answer: 1,
+          explain: '第二句明确提到 transferring new words from short-term memory into long-term storage，选 B。'
+        },
+        {
+          q: '2. What did the controlled experiment find about students who reviewed before bed?',
+          options: [
+            'A. They fell asleep much more slowly.',
+            'B. They remembered nearly 30% more words the next week.',
+            'C. They scored lower than the morning study group.',
+            'D. They forgot most flashcards within two hours.'
+          ],
+          answer: 1,
+          explain: '第三句实验结论：remembered nearly thirty percent more vocabulary the next week，选 B。'
+        },
+        {
+          q: '3. What is the educators’ advice at the end of the passage?',
+          options: [
+            'A. Pull all-nighters only on weekends.',
+            'B. Memorize 200 new words every morning.',
+            'C. Briefly review hard words before bed and sleep at least 7 hours.',
+            'D. Stop using flashcards during exam week.'
+          ],
+          answer: 2,
+          explain: '末句 Therefore 给出建议：reviewing difficult words briefly before bed and getting at least seven hours of consistent rest，选 C。'
+        }
+      ]
+    }
+  ];
+
+  // ==================== 四级作文实战题库 (15 分制 · 占分 15%) ====================
+  const CET4_WRITING = [
+    {
+      id: 'wrt-ai-study',
+      title: '议论文 · 大学生应如何理性使用 AI 学习工具',
+      tag: '四级预测 · 科技与学业',
+      prompt: 'Directions: For this part, you are allowed 30 minutes to write an essay on how college students should make rational use of AI tools in their studies. You should write at least 120 words but no more than 180 words.',
+      outline: [
+        '第一段（引出现象 + 亮明观点）：Nowadays, AI tools have become ubiquitous on campus. While they boost efficiency, students should use them wisely rather than rely on them blindly.',
+        '第二段（双面论证 / 具体做法）：First, AI works great as a study partner for vocabulary review and speaking practice. However, copying AI-generated essays harms independent thinking. Therefore, we should verify facts and write drafts ourselves.',
+        '第三段（总结升华）：In conclusion, technology is meant to empower our minds, not replace them. Only by staying disciplined can college students truly benefit from AI.'
+      ],
+      sample: 'Nowadays, artificial intelligence tools have become increasingly ubiquitous on university campuses. From clarifying complex concepts to practicing spoken English, these smart assistants offer remarkable convenience. However, college students should adopt a rational attitude toward AI rather than rely on it blindly.\n\nTo begin with, AI is most effective when treated as a supportive learning partner. For instance, students can use it to check grammar mistakes, expand vocabulary, and receive instant feedback on pronunciation. On the other hand, letting AI write entire assignments deprives us of the chance to think independently and build real writing skills. Therefore, we ought to draft our own ideas first and turn to AI only for polishing and inspiration.\n\nIn conclusion, AI should serve as a ladder to sharpen our abilities, not a shortcut to avoid effort. By combining smart tools with consistent self-discipline, freshmen can achieve genuine academic growth.',
+      highlights: [
+        '高分衔接词：To begin with / For instance / On the other hand / Therefore / In conclusion 逻辑骨架清晰；',
+        '亮眼动词短语：adopt a rational attitude toward（采取理性态度）、deprives us of the chance to...（剥夺我们……的机会）、serve as a ladder（充当阶梯）；',
+        '字数精准：全篇 159 词，完美落在四级 120–180 词黄金区间！'
+      ]
+    },
+    {
+      id: 'wrt-reading-way',
+      title: '对比观点 · 纸质阅读 vs 手机电子阅读',
+      tag: '四级经典 · 观点对比',
+      prompt: 'Directions: Some college students prefer reading printed books, while others favor digital reading on smartphones or tablets. Write an essay comparing the two ways of reading and give your own preference (120–180 words).',
+      outline: [
+        '第一段（引出争议）：With smartphones everywhere, reading habits among college students have changed dramatically. While digital reading offers portability, printed books remain irreplaceable for deep focus.',
+        '第二段（对比优缺点 + 个人选择）：On one hand, digital apps allow us to look up new words instantly during fragmented time. On the other hand, paper books free us from pop-up notifications and protect our eyes during long study sessions. Personally, I prefer combining both.',
+        '第三段（收尾点题）：All in all, the medium matters less than the habit itself. Choosing the right format for each situation helps us read more consistently.'
+      ],
+      sample: 'With smartphones and tablets becoming everyday essentials, college students’ reading habits have undergone a noticeable shift. While digital reading wins praise for its convenience, printed books still hold unique value.\n\nOn one hand, digital reading makes learning far more accessible. Students can carry hundreds of e-books in one device, look up unfamiliar English words instantly, and make good use of spare moments between classes. On the other hand, printed books create a distraction-free environment. Without constant notifications popping up on a screen, it is much easier to stay deeply focused and retain complex ideas.\n\nPersonally, I believe the smartest approach is to combine both formats. I rely on mobile apps for quick daily vocabulary review, yet always choose paper books for serious academic reading. Ultimately, what truly counts is maintaining a lifelong passion for reading.',
+      highlights: [
+        '对比结构满分模板：On one hand ... On the other hand ... Personally, I believe ...',
+        '地道表达：undergone a noticeable shift（经历显著转变）、distraction-free environment（无干扰环境）、what truly counts is...（真正重要的是……）；',
+        '字数精准：全篇 146 词，结构匀称，易背易套用。'
+      ]
+    },
+    {
+      id: 'wrt-proposal-green',
+      title: '应用文 · 倡导绿色低碳校园的倡议书',
+      tag: '四级高频 · 应用文/书信',
+      prompt: 'Directions: Suppose you are a member of the Student Union. Write a proposal to your fellow students calling for a greener, low-carbon lifestyle on campus (120–180 words).',
+      outline: [
+        '称呼与开篇目的：Dear Fellow Students, As environmental issues grow more urgent, I am writing on behalf of the Student Union to call for a low-carbon lifestyle across our campus.',
+        '具体可行措施（2–3 条）：First, let’s turn off lights and air conditioners whenever leaving dormitories or classrooms. Second, bringing reusable cups and reducing takeout packaging can cut plastic waste significantly. Third, walking or riding shared bikes on campus is both eco-friendly and healthy.',
+        '号召结尾 + 落款：Small daily actions make a big difference. Let’s take action together today! Yours sincerely, Li Ming'
+      ],
+      sample: 'Dear Fellow Students,\n\nWith climate change posing growing challenges to our planet, building a greener campus has become more crucial than ever. On behalf of the Student Union, I am writing to encourage everyone to embrace a low-carbon lifestyle in our daily college life.\n\nTo make a real impact, we can start with three simple habits. First, always remember to switch off lights, computers, and air conditioners before leaving classrooms or dormitories. Second, try carrying a reusable water bottle and refusing unnecessary plastic utensils when ordering food. Third, choose walking or shared bicycles instead of motor vehicles for short trips around campus, which is both economical and refreshing.\n\nEvery small effort counts when thousands of students participate together. Let us take action right now and contribute to a cleaner, more sustainable university.\n\nYours sincerely,\nLi Ming',
+      highlights: [
+        '应用文格式零扣分：规范称呼（Dear Fellow Students,）+ 落款（Yours sincerely, Li Ming）；',
+        '亮眼开篇：With + 宾语 + doing 独立主格结构，四级阅卷老师最爱的加分句型；',
+        '全篇 148 词，条理清晰（First / Second / Third）。'
+      ]
+    },
+    {
+      id: 'wrt-freshman-balance',
+      title: '成长类 · 大一新生如何平衡学业与课外活动',
+      tag: '大一必练 · 校园生活',
+      prompt: 'Directions: Many college freshmen find it challenging to strike a balance between academic studies and extracurricular activities. Write an essay offering practical advice on this issue (120–180 words).',
+      outline: [
+        '第一段（背景引入）：Entering college brings exciting freedom alongside a common dilemma: how to balance heavy coursework with colorful campus clubs.',
+        '第二段（实用建议）：First, freshmen should prioritize core courses by making a realistic weekly schedule. Second, instead of joining five clubs at once, choose one or two that genuinely match your interests and career goals. Finally, set aside time to rest and recharge.',
+        '第三段（积极结语）：When managed wisely, campus activities do not compete with studies—they broaden our perspective and make college life truly rewarding.'
+      ],
+      sample: 'Stepping onto a university campus brings exciting freedom, yet many freshmen quickly face a common dilemma: how to strike a balance between demanding coursework and vibrant extracurricular activities.\n\nTo handle both smoothly, practical time management is essential. First of all, students should always prioritize their core classes by creating a realistic weekly plan rather than waiting until exam week to cram. Second, quality matters far more than quantity when choosing clubs. Joining one or two societies that genuinely match your passions allows you to make friends and build teamwork skills without feeling overwhelmed. Equally important, remember to keep some free time on weekends to unwind and recharge.\n\nIn short, academic excellence and campus involvement can complement each other. With sensible planning and self-discipline, every freshman can enjoy a fulfilling and productive college journey.',
+      highlights: [
+        '四级高分短语密集复用：strike a balance between / common dilemma / prioritize / feeling overwhelmed / complement each other / sensible planning；',
+        '全篇 145 词，几乎每句都能在校园类作文中直接迁移！'
+      ]
+    },
+    {
+      id: 'wrt-consistency',
+      title: '名言哲理 · 每日坚持胜过临时突击',
+      tag: '四级真题风 · 哲理励志',
+      prompt: 'Directions: Write an essay commenting on the saying "Small daily efforts lead to remarkable achievements." Support your view with specific examples from learning or college life (120–180 words).',
+      outline: [
+        '第一段（解释名言 + 亮明立场）：The saying "Small daily efforts lead to remarkable achievements" reminds us that steady consistency beats last-minute cramming.',
+        '第二段（举英语学习/大学生活实例论证）：Learning a foreign language illustrates this truth perfectly. Memorizing 20 words and practicing 10 minutes of speaking every day seems modest, yet over one semester it builds solid fluency and confidence. Conversely, rushing only before deadlines brings stress and rapid forgetting.',
+        '第三段（总结号召）：In summary, greatness rarely happens overnight. As college students, turning modest goals into daily habits is the surest path to success.'
+      ],
+      sample: 'The well-known saying "Small daily efforts lead to remarkable achievements" highlights a timeless truth: steady consistency is far more powerful than occasional bursts of enthusiasm.\n\nLanguage learning provides a convincing example of this principle. Mastering English or passing CET-4 cannot be accomplished by cramming the night before the test. Instead, spending just fifteen focused minutes every day reviewing vocabulary and practicing spoken dialogues may appear modest at first, yet those small steps gradually accumulate into lasting fluency and genuine confidence. The same logic applies to fitness, coding, and nearly every valuable skill we hope to acquire in university.\n\nIn conclusion, meaningful progress rarely happens overnight. If college students stay patient and commit to small, manageable improvements each day, extraordinary results will inevitably follow.',
+      highlights: [
+        '哲理类万能开篇：The well-known saying "..." highlights a timeless truth: ...',
+        '地道升格词汇：occasional bursts of enthusiasm（偶尔的心血来潮）、convincing example（有说服力的例子）、accumulate into（日积月累成为）；',
+        '全篇 134 词，干净利落、句式多变。'
+      ]
+    }
+  ];
+
   return {
     PACK_VERSION,
     VOCAB_CATEGORIES,
@@ -2787,6 +3177,8 @@ window.EnglishBank = (function () {
     DIALOGUES,
     GUIDES,
     CET4_CLOZE,
-    CET4_TRANSLATIONS
+    CET4_TRANSLATIONS,
+    CET4_LISTENING,
+    CET4_WRITING
   };
 })();

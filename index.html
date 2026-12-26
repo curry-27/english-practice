@@ -103,6 +103,24 @@
               <input type="checkbox" id="chkAutoSpeak" checked />
               <span>自动读音</span>
             </label>
+            <button class="action-chip chip-accent" id="btnWalkmanToggle" type="button" title="自动连播当前词书磨耳朵">🎧 随身听</button>
+          </div>
+        </div>
+
+        <!-- 随身磨耳朵连播控制条（默认隐藏，点击随身听展开） -->
+        <div class="walkman-bar hidden" id="walkmanBar">
+          <div class="walkman-status">
+            <strong id="walkmanTitle">🎧 随身磨耳朵模式 · 准备就绪</strong>
+            <span id="walkmanSub">自动连播「单词读音 ×2 → 语境例句 → 自动切下一词」（亮屏放桌上即可）</span>
+          </div>
+          <div class="walkman-controls">
+            <button class="btn btn-primary" id="btnWalkmanPlayPause" type="button">⏸ 暂停</button>
+            <button class="btn btn-ghost" id="btnWalkmanNext" type="button">下一词 →</button>
+            <label class="switch-label">
+              <input type="checkbox" id="chkWalkmanExample" checked />
+              <span>含例句</span>
+            </label>
+            <button class="btn btn-ghost" id="btnWalkmanStop" type="button">退出</button>
           </div>
         </div>
 
@@ -255,12 +273,14 @@
 
           <!-- 卡片底部控制栏 -->
           <div class="card-footer">
-            <span class="shortcut-tip">快捷键：<kbd>Space</kbd> 翻卡 · <kbd>1</kbd>-<kbd>4</kbd> 评分/选项 · <kbd>R</kbd> 读音 · <kbd>Enter</kbd> 下一个</span>
+            <span class="shortcut-tip">快捷键：<kbd>Space</kbd> 翻卡 · <kbd>1</kbd>-<kbd>4</kbd> 评分/选项 · <kbd>R</kbd> 读音 · <kbd>Z</kbd> 撤销 · <kbd>Enter</kbd> 下一个</span>
             <div class="footer-btns">
+              <button class="btn btn-ghost" id="btnUndoWord" type="button" disabled title="撤回刚才误点的评分并返回上一词">↩ 撤销</button>
               <button class="btn btn-ghost" id="btnSkipWord" type="button">换一词</button>
               <button class="btn btn-primary" id="btnNextWord" type="button">下一个 →</button>
             </div>
           </div>
+          <div class="swipe-hint-mobile">手机手势：右滑「想起来了」 · 左滑「记为陌生」 · 点错随时点「↩ 撤销」</div>
         </article>
       </section>
 
@@ -395,15 +415,17 @@
         </div>
       </section>
 
-      <!-- ==================== 视图 3：综合测验与四级笔试实战 ==================== -->
+      <!-- ==================== 视图 3：综合测验与四级全科笔试实战 ==================== -->
       <section class="view-panel" id="view-quiz">
         <div class="speaking-subbar">
-          <div class="seg-group" id="quizSubTabs">
-            <button class="seg-btn active" data-qsub="vocab" type="button">词汇与口语测验</button>
+          <div class="seg-group quiz-subtabs-scroll" id="quizSubTabs">
+            <button class="seg-btn active" data-qsub="vocab" type="button">词汇与口语</button>
+            <button class="seg-btn" data-qsub="listening" type="button">四级听力精听</button>
             <button class="seg-btn" data-qsub="cloze" type="button">四级选词填空</button>
             <button class="seg-btn" data-qsub="trans" type="button">四级段落翻译</button>
+            <button class="seg-btn" data-qsub="writing" type="button">四级作文实战</button>
           </div>
-          <div class="speaking-tip-inline">大一四级笔试真题风专训 · 支持离线自测与 AI 精批</div>
+          <div class="speaking-tip-inline">四级全科笔试闭环 · 听力 / 选词 / 翻译 / 作文全覆盖</div>
         </div>
 
         <!-- 子面板 A：词汇与口语限时测验 -->
@@ -545,6 +567,88 @@
             <div class="ai-reply-box hidden" id="transAiBox" style="margin-top: 14px;"></div>
           </article>
         </div>
+
+        <!-- 子面板 D：四级听力精听模拟 (占分 35%) -->
+        <div class="sub-panel" id="qsub-listening">
+          <div class="control-bar compact-bar">
+            <div class="unit-pills" id="lisTopicPills"></div>
+            <button class="action-chip chip-accent" id="btnAiGenListening" type="button">✨ AI 生成全新听力套题</button>
+          </div>
+
+          <article class="card drill-card">
+            <div class="drill-head-row">
+              <div>
+                <h2 class="section-title" id="lisTitle" style="margin-bottom: 4px;">四级听力精听模拟</h2>
+                <p class="section-desc" style="margin-bottom: 0;">建议先盲听放音并完成下方 3 道选择题，交卷后自动解锁双语原文，可逐句点读精听！</p>
+              </div>
+              <span class="badge badge-primary" id="lisTag">Section A</span>
+            </div>
+
+            <div class="listening-player-box">
+              <div>
+                <div class="btn-row">
+                  <button class="btn btn-primary" id="btnLisPlay" type="button">▶ 播放本段听力</button>
+                  <button class="btn btn-ghost hidden" id="btnLisStop" type="button">■ 停止播放</button>
+                  <label class="switch-label">
+                    <input type="checkbox" id="chkLisSlow" />
+                    <span>慢速精听 0.85x</span>
+                  </label>
+                </div>
+                <div class="listening-progress-text" id="lisProgressText">点击「播放本段听力」开始盲听做题（男女双声道自动区分角色）</div>
+              </div>
+              <button class="action-chip" id="btnLisToggleScript" type="button">👁 提前看原文</button>
+            </div>
+
+            <div class="listening-q-list" id="lisQuestionList"></div>
+
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btnGradeListening" type="button">提交核对答案 &amp; 解锁原文</button>
+              <button class="btn btn-ghost" id="btnResetListening" type="button">重做本题</button>
+              <span class="heatmap-summary" id="lisScoreSummary"></span>
+            </div>
+
+            <div class="listening-transcript-box hidden" id="lisTranscriptBox"></div>
+          </article>
+        </div>
+
+        <!-- 子面板 E：四级作文实战 (15 分制 · 占分 15%) -->
+        <div class="sub-panel" id="qsub-writing">
+          <div class="control-bar compact-bar">
+            <div class="unit-pills" id="wrtTopicPills"></div>
+            <button class="action-chip chip-accent" id="btnAiGenWriting" type="button">✨ AI 出新四级作文题</button>
+          </div>
+
+          <article class="card drill-card">
+            <div class="drill-head-row">
+              <div>
+                <h2 class="section-title" id="wrtTitle" style="margin-bottom: 4px;">四级作文实战</h2>
+                <p class="section-desc" style="margin-bottom: 0;">四级作文要求 120–180 词，草稿自动保存防丢失；写完可对照 14 分范文，或交由 AI 按四级 15 分制批改润色。</p>
+              </div>
+              <span class="badge badge-primary" id="wrtTag">议论文</span>
+            </div>
+
+            <div class="writing-prompt-box" id="wrtPromptText"></div>
+
+            <div class="btn-row" style="margin-bottom: 10px;">
+              <button class="action-chip" id="btnToggleWrtOutline" type="button">💡 显示三段式高分提纲与模板句</button>
+            </div>
+            <div class="trans-hints-box hidden" id="wrtOutlineBox"></div>
+
+            <textarea id="writingInput" class="trans-textarea writing-textarea" rows="8" placeholder="在此用英文撰写你的四级作文（支持自动保存草稿，切去微信回消息也不会丢）..."></textarea>
+
+            <div class="trans-footer-row">
+              <span class="trans-word-count" id="wrtWordCount">已写 0 词 · 四级标准 120–180 词</span>
+              <div class="btn-row">
+                <button class="btn btn-primary-soft" id="btnShowWrtSample" type="button">查看 14 分范文 &amp; 亮点</button>
+                <button class="btn btn-accent" id="btnAiGradeWriting" type="button">✨ AI 按四级 15 分制精批</button>
+                <button class="btn btn-ghost" id="btnClearWriting" type="button">清空</button>
+              </div>
+            </div>
+
+            <div class="trans-ref-box hidden" id="wrtSampleBox"></div>
+            <div class="ai-reply-box hidden" id="wrtAiBox" style="margin-top: 14px;"></div>
+          </article>
+        </div>
       </section>
 
       <!-- ==================== 视图 4：词本、记忆曲线与科学宝典 ==================== -->
@@ -565,6 +669,10 @@
 
         <!-- 难词/收藏列表 -->
         <div id="notebookListPanel">
+          <div class="notebook-search-bar" id="notebookSearchBar">
+            <input type="text" id="notebookSearchInput" class="text-input" placeholder="搜索当前词本中的英文或中文释义..." />
+            <button class="btn btn-ghost" id="btnClearMasteredHard" type="button" title="一键移除难词本里已经掌握的词">清理已掌握词</button>
+          </div>
           <div class="review-grid" id="notebookList"></div>
         </div>
 
@@ -614,6 +722,12 @@
               <h3>各分类掌握雷达</h3>
               <p class="section-desc">一目了然看清你在四级、六级、口语与易混词上的进度。</p>
               <div class="cat-progress-list" id="catProgressList"></div>
+            </div>
+
+            <div class="card analytics-card heatmap-card">
+              <h3>近期测验与四级专项成绩记录</h3>
+              <p class="section-desc">自动记录你的综合测验、四级听力与选词填空历史得分，追踪冲刺进步曲线。</p>
+              <div class="quiz-history-list" id="quizHistoryList"></div>
             </div>
           </div>
         </div>
@@ -688,6 +802,12 @@
               <label for="ghGistIdInput">Gist ID（首次上传自动创建，换设备粘贴同一 ID 即可拉取）</label>
               <input type="text" id="ghGistIdInput" class="text-input" placeholder="留空则首次推送时自动生成私有 Gist" />
             </div>
+            <div class="field">
+              <label class="switch-label" style="font-size: 13px;">
+                <input type="checkbox" id="chkGhAutoSync" />
+                <span>开启后台自动云同步（仅同步填了你密钥的设备）</span>
+              </label>
+            </div>
             <div class="btn-row">
               <button class="btn btn-primary" id="btnGhPush" type="button">上传进度到 GitHub</button>
               <button class="btn btn-primary-soft" id="btnGhPull" type="button">从 GitHub 拉取进度</button>
@@ -730,10 +850,16 @@
               <input type="range" id="speechRateRange" min="0.65" max="1.20" step="0.05" value="0.95" class="range-input" />
             </div>
             <div class="field">
-              <label for="voiceSelect">设备发音人（自动优选自然女声/男声）</label>
+              <label for="voiceSelect">离线/长句设备发音人（自动优选自然女声/男声）</label>
               <select id="voiceSelect" class="select-input">
                 <option value="auto">自动优选当前口音最佳语音</option>
               </select>
+            </div>
+            <div class="field">
+              <label class="switch-label" style="font-size: 13px;">
+                <input type="checkbox" id="chkRealAudio" checked />
+                <span>联网时优先播放真人词典发音（断网自动切本地语音）</span>
+              </label>
             </div>
             <div class="btn-row">
               <button class="btn btn-primary-soft" id="btnTestVoice" type="button">🔊 试听当前读音</button>
@@ -853,8 +979,6 @@
   </nav>
 
   <script src="data.js"></script>
-  <script src="packs/cet4-full.js"></script>
-  <script src="packs/cet6-full.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

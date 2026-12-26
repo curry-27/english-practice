@@ -26,6 +26,9 @@
     notes: {},
     speakingScores: {},
     dailyHistory: {}, // { 'YYYY-MM-DD': number }
+    quizHistory: [], // [{ date, kind, title, score, detail }]
+    drafts: { trans: {}, writing: {} },
+    customDrills: { cloze: [], trans: [], listening: [], writing: [] },
     combo: 0,
     settings: {
       dailyGoal: 20,
@@ -34,6 +37,8 @@
       rate: 0.95,
       voiceURI: 'auto',
       autoSpeak: true,
+      preferRealAudio: true,
+      ghAutoSync: false,
       enabledPacks: ['cet4-full', 'cet6-full']
     },
 
@@ -58,12 +63,20 @@
     chatHistory: [],
     offlineChatStep: 0,
 
-    // 测验与四级笔试状态
+    // 测验与四级全科笔试状态
     quizSub: 'vocab',
     clozeList: [],
     clozeIndex: 0,
     transList: [],
     transIndex: 0,
+    lisList: [],
+    lisIndex: 0,
+    lisAnswers: [],
+    lisSubmitted: false,
+    lisPlaying: false,
+    lisCancelToken: 0,
+    wrtList: [],
+    wrtIndex: 0,
     dictMode: 'single',
     quiz: {
       questions: [],
@@ -73,18 +86,28 @@
       secondsLeft: 0
     },
 
-    // 词本与宝典状态
+    // 词本、随身听与撤销栈状态
     notebookTab: 'hard',
-    guideTab: 'methods'
+    notebookQuery: '',
+    guideTab: 'methods',
+    walkman: {
+      active: false,
+      paused: false,
+      token: 0
+    },
+    undoStack: []
   };
 
   const PACK_CATALOG = {
-    'cet4-full': { name: '四级全量词库 (CET-4)' },
-    'cet6-full': { name: '六级进阶词库 (CET-6)' }
+    'cet4-full': { name: '四级全量词库 (CET-4)', scriptSrc: './packs/cet4-full.js', globalKey: 'CET4_PACK' },
+    'cet6-full': { name: '六级进阶词库 (CET-6)', scriptSrc: './packs/cet6-full.js', globalKey: 'CET6_PACK' }
   };
 
   const loadedPacks = {};
+  const packScriptPromises = new Map();
   let allWordsCache = null;
+  let activeOnlineAudio = null;
+  let autoSyncTimerId = null;
 
   let mediaRecorder = null;
   let recChunks = [];
@@ -280,17 +303,31 @@
     }
   }
 
+  function loadPackScriptAsync(scriptSrc) {
+    if (!scriptSrc) return Promise.resolve(false);
+    if (packScriptPromises.has(scriptSrc)) return packScriptPromises.get(scriptSrc);
+    const p = new Promise(resolve => {
+      const s = document.createElement('script');
+      s.src = scriptSrc;
+      s.async = true;
+      s.onload = () => resolve(true);
+      s.onerror = () => {
+        packScriptPromises.delete(scriptSrc);
+        resolve(false);
+      };
+      document.body.appendChild(s);
+    });
+    packScriptPromises.set(scriptSrc, p);
+    return p;
+  }
+
   function hydrateBuiltinGlobalPacks() {
-    const mapping = [
-      ['cet4-full', window.CET4_PACK],
-      ['cet6-full', window.CET6_PACK]
-    ];
     let anyLoaded = false;
-    mapping.forEach(([packId, packObj]) => {
-      if (packObj && Array.isArray(packObj.words) && packObj.words.length > 0) {
+    Object.entries(PACK_CATALOG).forEach(([packId, meta]) => {
+      const packObj = window[meta.globalKey];
+      if (packObj && Array.isArray(packObj.words) && packObj.words.length > 0 && !loadedPacks[packId]?.length) {
         loadedPacks[packId] = packObj.words.map(hydrateCompactWord);
         anyLoaded = true;
-        // 后台异步备份一份到本机 IndexedDB，双重保险永不丢失
         idbSavePack(packId, packObj.words);
       }
     });
@@ -302,22 +339,25 @@
     const meta = PACK_CATALOG[packId];
     if (!meta) return 0;
 
-    // 1. 优先直接使用随页面本地打包内置的全局词库（0ms 零延迟，纯离线/file:// 皆可用）
-    const globalObj = packId === 'cet4-full' ? window.CET4_PACK : (packId === 'cet6-full' ? window.CET6_PACK : null);
+    if (loadedPacks[packId]?.length > 0) {
+      updateCounters();
+      return loadedPacks[packId].length;
+    }
+
+    // 1. 若全局脚本已挂载，直接水合
+    let globalObj = window[meta.globalKey];
     if (globalObj && Array.isArray(globalObj.words) && globalObj.words.length > 0) {
-      if (!loadedPacks[packId] || loadedPacks[packId].length === 0) {
-        loadedPacks[packId] = globalObj.words.map(hydrateCompactWord);
-        invalidateWordCache();
-        idbSavePack(packId, globalObj.words);
-      }
+      loadedPacks[packId] = globalObj.words.map(hydrateCompactWord);
+      invalidateWordCache();
+      idbSavePack(packId, globalObj.words);
       updateCounters();
       if (!silent) {
-        showToast(`${meta.name} 已内置本地（${loadedPacks[packId].length.toLocaleString('en-US')} 词），断网永久可用！`, 2400);
+        showToast(`${meta.name} 已就绪（${loadedPacks[packId].length.toLocaleString('en-US')} 词），断网永久可用！`, 2400);
       }
       return loadedPacks[packId].length;
     }
 
-    // 2. 兜底读取本机 IndexedDB 离线备份
+    // 2. 优先读取本机 IndexedDB 离线缓存（二次打开瞬间合并）
     const cached = await idbGetPack(packId);
     if (cached && Array.isArray(cached.words) && cached.words.length > 0) {
       loadedPacks[packId] = cached.words.map(hydrateCompactWord);
@@ -329,7 +369,22 @@
       return loadedPacks[packId].length;
     }
 
+    // 3. 后台异步加载打包词书脚本（不阻塞首屏渲染；Service Worker 离线缓存命中同样 100% 可用）
     const badgeEl = packId === 'cet4-full' ? $('badgePackCet4') : $('badgePackCet6');
+    if (badgeEl) badgeEl.textContent = '后台加载中...';
+    const loaded = await loadPackScriptAsync(meta.scriptSrc);
+    globalObj = window[meta.globalKey];
+    if (loaded && globalObj && Array.isArray(globalObj.words) && globalObj.words.length > 0) {
+      loadedPacks[packId] = globalObj.words.map(hydrateCompactWord);
+      invalidateWordCache();
+      idbSavePack(packId, globalObj.words);
+      updateCounters();
+      if (!silent) {
+        showToast(`${meta.name} 已写入本机离线库（${loadedPacks[packId].length.toLocaleString('en-US')} 词）！`, 2400);
+      }
+      return loadedPacks[packId].length;
+    }
+
     if (badgeEl) badgeEl.textContent = '待联网首次加载';
     if (!silent) showToast(`请先联网刷新一次以写入 ${meta.name} 到本地离线存储`);
     return 0;
@@ -382,6 +437,21 @@
       if (saved.notes) state.notes = saved.notes;
       if (saved.speakingScores) state.speakingScores = saved.speakingScores;
       if (saved.dailyHistory) state.dailyHistory = saved.dailyHistory;
+      if (Array.isArray(saved.quizHistory)) state.quizHistory = saved.quizHistory;
+      if (saved.drafts && typeof saved.drafts === 'object') {
+        state.drafts = {
+          trans: saved.drafts.trans || {},
+          writing: saved.drafts.writing || {}
+        };
+      }
+      if (saved.customDrills && typeof saved.customDrills === 'object') {
+        state.customDrills = {
+          cloze: Array.isArray(saved.customDrills.cloze) ? saved.customDrills.cloze : [],
+          trans: Array.isArray(saved.customDrills.trans) ? saved.customDrills.trans : [],
+          listening: Array.isArray(saved.customDrills.listening) ? saved.customDrills.listening : [],
+          writing: Array.isArray(saved.customDrills.writing) ? saved.customDrills.writing : []
+        };
+      }
       if (saved.settings) state.settings = { ...state.settings, ...saved.settings };
       if (!Array.isArray(state.settings.enabledPacks)) {
         state.settings.enabledPacks = ['cet4-full', 'cet6-full'];
@@ -409,6 +479,8 @@
     $('speechRateRange').value = String(state.settings.rate || 0.95);
     $('speechRateVal').textContent = `${Number(state.settings.rate || 0.95).toFixed(2)}x`;
     $('chkAutoSpeak').checked = state.settings.autoSpeak !== false;
+    if ($('chkRealAudio')) $('chkRealAudio').checked = state.settings.preferRealAudio !== false;
+    if ($('chkGhAutoSync')) $('chkGhAutoSync').checked = Boolean(state.settings.ghAutoSync);
     $('remotePackUrl').value = state.onlinePack.sourceUrl || './remote_pack_sample.json';
 
     const enabledSet = new Set(state.settings.enabledPacks || ['cet4-full', 'cet6-full']);
@@ -429,7 +501,7 @@
     $('ghGistIdInput').value = gh.gistId || '';
   }
 
-  function saveState() {
+  function saveState(opts = {}) {
     localStorage.setItem(
       STATE_KEY,
       JSON.stringify({
@@ -440,10 +512,32 @@
         notes: state.notes,
         speakingScores: state.speakingScores,
         dailyHistory: state.dailyHistory,
+        quizHistory: state.quizHistory.slice(0, 25),
+        drafts: state.drafts,
+        customDrills: state.customDrills,
         settings: state.settings
       })
     );
     updateCounters();
+    if (!opts.skipAutoSync && state.settings.ghAutoSync) {
+      scheduleAutoGhPush();
+    }
+  }
+
+  function recordQuizScore(kind, title, score, detail = '') {
+    const now = new Date();
+    const mm = String(now.getMonth() + 1).padStart(2, '0');
+    const dd = String(now.getDate()).padStart(2, '0');
+    const hh = String(now.getHours()).padStart(2, '0');
+    const min = String(now.getMinutes()).padStart(2, '0');
+    state.quizHistory.unshift({
+      date: `${mm}-${dd} ${hh}:${min}`,
+      kind,
+      title,
+      score,
+      detail
+    });
+    if (state.quizHistory.length > 25) state.quizHistory.length = 25;
   }
 
   function saveOnlinePack() {
@@ -677,25 +771,62 @@
     return availableVoices.find(v => /^en/i.test(v.lang)) || null;
   }
 
-  function stopSpeaking() {
+  function stopAudioPlaybackOnly() {
+    if (activeOnlineAudio) {
+      try {
+        activeOnlineAudio._cancelled = true;
+        activeOnlineAudio.pause();
+        activeOnlineAudio.src = '';
+      } catch (_) {}
+      activeOnlineAudio = null;
+    }
     if ('speechSynthesis' in window) {
       window.speechSynthesis.cancel();
     }
+  }
+
+  function stopListeningPlayback() {
+    state.lisPlaying = false;
+    state.lisCancelToken++;
+    $('btnLisPlay')?.classList.remove('hidden');
+    $('btnLisStop')?.classList.add('hidden');
+    document.querySelectorAll('.lis-line.playing').forEach(el => el.classList.remove('playing'));
+  }
+
+  function stopWalkman(silent = false) {
+    if (!state.walkman.active && !silent) return;
+    state.walkman.active = false;
+    state.walkman.paused = false;
+    state.walkman.token++;
+    $('walkmanBar')?.classList.add('hidden');
+    $('btnWalkmanToggle')?.classList.remove('in-hard');
+    if ($('btnWalkmanToggle')) $('btnWalkmanToggle').textContent = '🎧 随身听';
+    stopAudioPlaybackOnly();
+  }
+
+  function stopSpeaking(keepWalkman = false) {
+    stopAudioPlaybackOnly();
     state.dialoguePlaying = false;
     state.dialogueCancelToken++;
     $('btnPlayDialogue')?.classList.remove('hidden');
     $('btnStopDialogue')?.classList.add('hidden');
     document.querySelectorAll('.dlg-line.speaking-now').forEach(el => el.classList.remove('speaking-now'));
+    stopListeningPlayback();
+    if (!keepWalkman && state.walkman.active) {
+      stopWalkman(true);
+    }
   }
 
-  function speakText(text, opts = {}) {
+  function speakWithTTS(text, opts = {}) {
     if (!text) return Promise.resolve();
     if (!('speechSynthesis' in window)) {
-      showToast('当前浏览器不支持语音朗读功能');
+      if (!opts.silent) showToast('当前浏览器不支持语音朗读功能');
       return Promise.resolve();
     }
     return new Promise(resolve => {
-      window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.cancel();
+      } catch (_) {}
       const utter = new SpeechSynthesisUtterance(text);
       const accent = opts.accent || state.settings.accent || 'en-US';
       utter.lang = accent;
@@ -703,10 +834,150 @@
       utter.pitch = opts.pitch || 1.0;
       const v = pickVoice(accent);
       if (v) utter.voice = v;
-      utter.onend = () => resolve();
-      utter.onerror = () => resolve();
-      window.speechSynthesis.speak(utter);
+      let done = false;
+      const finish = () => { if (!done) { done = true; resolve(); } };
+      utter.onend = finish;
+      utter.onerror = finish;
+      // 防止极少数安卓/无头浏览器 onend 不触发导致随身听/听力卡死
+      const fallbackMs = Math.max(4500, Math.min(20000, text.length * 140));
+      setTimeout(finish, fallbackMs);
+      try {
+        window.speechSynthesis.speak(utter);
+      } catch (_) {
+        finish();
+      }
     });
+  }
+
+  function playOnlineWordAudio(text, opts = {}) {
+    const clean = String(text || '').trim().replace(/[’]/g, "'");
+    if (!clean || !navigator.onLine || state.settings.preferRealAudio === false || opts.forceTts) {
+      return Promise.resolve(false);
+    }
+    if (clean.length > 45 || clean.split(/\s+/).length > 5 || !/^[a-zA-Z0-9\s'.,?!-]+$/.test(clean)) {
+      return Promise.resolve(false);
+    }
+    const accent = (opts.accent || state.settings.accent || 'en-US').toLowerCase();
+    const typeParam = accent.startsWith('en-gb') ? 1 : 2;
+    const url = `https://dict.youdao.com/dictvoice?audio=${encodeURIComponent(clean)}&type=${typeParam}`;
+
+    return new Promise(resolve => {
+      stopAudioPlaybackOnly();
+      const audio = new Audio(url);
+      activeOnlineAudio = audio;
+      audio.playbackRate = opts.slow ? 0.72 : (opts.rate || Number(state.settings.rate || 0.95));
+      let settled = false;
+      let started = false;
+
+      const finish = ok => {
+        if (settled) return;
+        settled = true;
+        clearTimeout(timer);
+        if (activeOnlineAudio === audio) activeOnlineAudio = null;
+        resolve(ok);
+      };
+
+      const timer = setTimeout(() => {
+        if (!started) {
+          try { audio.pause(); audio.src = ''; } catch (_) {}
+          finish(false);
+        }
+      }, 2200);
+
+      audio.onplaying = () => { started = true; clearTimeout(timer); };
+      audio.onended = () => finish(true);
+      audio.onerror = () => finish(audio._cancelled ? true : false);
+      audio.onpause = () => { if (audio._cancelled) finish(true); };
+
+      const playPromise = audio.play();
+      if (playPromise && typeof playPromise.catch === 'function') {
+        playPromise.catch(() => finish(audio._cancelled ? true : false));
+      }
+    });
+  }
+
+  async function speakText(text, opts = {}) {
+    if (!text) return;
+    stopAudioPlaybackOnly();
+    const playedReal = await playOnlineWordAudio(text, opts);
+    if (playedReal) return;
+    return speakWithTTS(text, opts);
+  }
+
+  async function waitWalkmanMs(ms, token) {
+    const step = 120;
+    let elapsed = 0;
+    while (elapsed < ms) {
+      if (!state.walkman.active || state.walkman.token !== token) return false;
+      if (state.walkman.paused) {
+        await new Promise(r => setTimeout(r, step));
+        continue;
+      }
+      await new Promise(r => setTimeout(r, Math.min(step, ms - elapsed)));
+      elapsed += step;
+    }
+    return state.walkman.active && state.walkman.token === token;
+  }
+
+  async function runWalkmanLoop(token) {
+    while (state.walkman.active && state.walkman.token === token) {
+      if (state.walkman.paused) {
+        await new Promise(r => setTimeout(r, 150));
+        continue;
+      }
+      const w = state.currentWord;
+      if (!w) {
+        loadWord(null, { skipAutoSpeak: true });
+        await new Promise(r => setTimeout(r, 200));
+        continue;
+      }
+      revealWordDetails();
+      if ($('walkmanTitle')) {
+        $('walkmanTitle').textContent = `🎧 随身连播：${w.word} — ${formatPosMeaning(w).slice(0, 26)}`;
+      }
+
+      await speakText(w.word, { silent: true });
+      if (!(await waitWalkmanMs(650, token))) break;
+
+      await speakText(w.word, { slow: true, silent: true });
+      if (!(await waitWalkmanMs(550, token))) break;
+
+      if ($('chkWalkmanExample')?.checked && w.examples?.[0]?.en) {
+        await speakText(w.examples[0].en, { silent: true });
+        if (!(await waitWalkmanMs(900, token))) break;
+      }
+
+      if (!(await waitWalkmanMs(1400, token))) break;
+      if (!state.walkman.active || state.walkman.token !== token) break;
+      loadWord(null, { skipAutoSpeak: true });
+    }
+  }
+
+  function startWalkman() {
+    stopSpeaking(true);
+    state.walkman.active = true;
+    state.walkman.paused = false;
+    state.walkman.token++;
+    const tok = state.walkman.token;
+    $('walkmanBar')?.classList.remove('hidden');
+    if ($('btnWalkmanPlayPause')) $('btnWalkmanPlayPause').textContent = '⏸ 暂停';
+    if ($('btnWalkmanToggle')) {
+      $('btnWalkmanToggle').classList.add('in-hard');
+      $('btnWalkmanToggle').textContent = '🎧 连播中';
+    }
+    showToast('已开启随身磨耳朵模式，自动连播当前词书！');
+    runWalkmanLoop(tok);
+  }
+
+  function toggleWalkmanPause() {
+    if (!state.walkman.active) return;
+    state.walkman.paused = !state.walkman.paused;
+    if ($('btnWalkmanPlayPause')) {
+      $('btnWalkmanPlayPause').textContent = state.walkman.paused ? '▶ 继续播放' : '⏸ 暂停';
+    }
+    if (state.walkman.paused) {
+      stopAudioPlaybackOnly();
+    }
   }
 
   // ==================== 语音识别（跟读打分）与自听录音机 ====================
@@ -1032,8 +1303,10 @@
       if (state.chatHistory.length === 0) initSpeakingChat();
     }
     if (viewName === 'quiz') {
+      renderListeningView();
       renderClozeView();
       renderTransView();
+      renderWritingView();
     }
     if (viewName === 'notebook') {
       renderNotebookView();
@@ -1124,7 +1397,7 @@
     return `${p} ${m}`;
   }
 
-  function loadWord(targetWord) {
+  function loadWord(targetWord, opts = {}) {
     const w = targetWord || pickNextWord();
     if (!w) return;
     state.currentWord = w;
@@ -1221,7 +1494,7 @@
     updateWordActionChips();
     renderVocabModeUI();
 
-    if (state.settings.autoSpeak) {
+    if (state.settings.autoSpeak && !opts.skipAutoSpeak) {
       setTimeout(() => speakText(w.word), 120);
     }
   }
@@ -1375,7 +1648,51 @@
     }
   }
 
+  function updateUndoButton() {
+    const btn = $('btnUndoWord');
+    if (btn) btn.disabled = state.undoStack.length === 0;
+  }
+
+  function pushUndoSnapshot(wordObj) {
+    if (!wordObj) return;
+    const wid = wordObj.id;
+    const today = todayKey(0);
+    state.undoStack.push({
+      wordObj,
+      wordId: wid,
+      prevSrs: state.srs[wid] ? { ...state.srs[wid] } : null,
+      prevHardIds: [...state.hardIds],
+      prevRequeueIds: [...state.requeueIds],
+      prevTodayCount: state.dailyHistory[today] || 0,
+      prevCombo: state.combo
+    });
+    if (state.undoStack.length > 15) state.undoStack.shift();
+    updateUndoButton();
+  }
+
+  function undoLastWordAction() {
+    if (!state.undoStack.length) {
+      showToast('没有可撤销的上一步记录');
+      return;
+    }
+    const snap = state.undoStack.pop();
+    updateUndoButton();
+    if (snap.prevSrs) state.srs[snap.wordId] = snap.prevSrs;
+    else delete state.srs[snap.wordId];
+    state.hardIds = snap.prevHardIds;
+    state.requeueIds = snap.prevRequeueIds;
+    state.dailyHistory[todayKey(0)] = snap.prevTodayCount;
+    state.combo = snap.prevCombo;
+    saveState();
+    loadWord(snap.wordObj, { skipAutoSpeak: true });
+    revealWordDetails();
+    showToast(`已撤销，回到 “${snap.wordObj.word}” 并恢复原记忆状态！`, 2000);
+  }
+
   function applySrsGrade(wordId, grade, autoAdvance = true) {
+    if (state.view === 'vocab' && state.currentWord && state.currentWord.id === wordId) {
+      pushUndoSnapshot(state.currentWord);
+    }
     const cur = getWordSrs(wordId);
     const next = computeNextSrs(cur, grade);
     state.srs[wordId] = next;
@@ -2131,8 +2448,10 @@
       breakdown.appendChild(row);
     });
 
-    saveState();
     const score = Math.round((right / Math.max(1, qz.questions.length)) * 100);
+    const scopeLabel = $('quizScope')?.selectedOptions?.[0]?.textContent?.split('（')[0] || '综合测验';
+    recordQuizScore('综合测验', scopeLabel, `${score} 分`, `答对 ${right} / ${qz.questions.length} 题`);
+    saveState();
     $('quizScoreNum').textContent = score;
     $('quizScoreTitle').textContent = score >= 90 ? '表现惊艳！四级势在必得' : score >= 70 ? '基础扎实，把错词巩固一下就稳了' : '查漏补缺很及时！错词已全部收进难词本';
     $('quizScoreSub').textContent = `共 ${qz.questions.length} 题，答对 ${right} 题，正确率 ${score}%`;
@@ -2141,13 +2460,19 @@
     $('quizResultCard').classList.remove('hidden');
   }
 
-  // ==================== 视图 3 扩展：四级选词填空 & 四级段落翻译 ====================
+  // ==================== 视图 3 扩展：四级全科笔试（听力 / 选词填空 / 段落翻译 / 作文） ====================
   function ensureCet4DrillLists() {
     if (!state.clozeList.length && Array.isArray(window.EnglishBank?.CET4_CLOZE)) {
-      state.clozeList = window.EnglishBank.CET4_CLOZE.map(x => ({ ...x }));
+      state.clozeList = [...(state.customDrills.cloze || []), ...window.EnglishBank.CET4_CLOZE.map(x => ({ ...x }))];
     }
     if (!state.transList.length && Array.isArray(window.EnglishBank?.CET4_TRANSLATIONS)) {
-      state.transList = window.EnglishBank.CET4_TRANSLATIONS.map(x => ({ ...x }));
+      state.transList = [...(state.customDrills.trans || []), ...window.EnglishBank.CET4_TRANSLATIONS.map(x => ({ ...x }))];
+    }
+    if (!state.lisList.length && Array.isArray(window.EnglishBank?.CET4_LISTENING)) {
+      state.lisList = [...(state.customDrills.listening || []), ...window.EnglishBank.CET4_LISTENING.map(x => ({ ...x }))];
+    }
+    if (!state.wrtList.length && Array.isArray(window.EnglishBank?.CET4_WRITING)) {
+      state.wrtList = [...(state.customDrills.writing || []), ...window.EnglishBank.CET4_WRITING.map(x => ({ ...x }))];
     }
   }
 
@@ -2266,6 +2591,7 @@
     expBox.classList.remove('hidden');
 
     recordDailyStudy(Math.max(1, right));
+    recordQuizScore('选词填空', item.title.replace(/^真题风\s*·\s*/, ''), `${pct}%`, `答对 ${right} / ${total} 空`);
     saveState();
     showToast(right === total ? '全对！四级选词填空稳稳拿捏！' : `批改完成：答对 ${right} / ${total} 空，看看下方词性解析！`);
   }
@@ -2304,10 +2630,13 @@
       }
       parsed.id = `cloze-ai-${Date.now()}`;
       ensureCet4DrillLists();
+      state.customDrills.cloze.unshift(parsed);
+      if (state.customDrills.cloze.length > 12) state.customDrills.cloze.length = 12;
       state.clozeList.unshift(parsed);
       state.clozeIndex = 0;
+      saveState();
       renderClozeView();
-      showToast('已生成全新四级选词填空题，快来挑战！');
+      showToast('已生成全新四级选词填空题并永久保存！');
     } catch (err) {
       showToast(`生成失败：${err.message}`, 3200);
     } finally {
@@ -2317,10 +2646,16 @@
   }
 
   function updateTransWordCount() {
-    const val = ($('transInput')?.value || '').trim();
-    const count = val ? val.split(/\s+/).filter(Boolean).length : 0;
+    const val = $('transInput')?.value || '';
+    const trimmed = val.trim();
+    const count = trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
     const el = $('transWordCount');
     if (el) el.textContent = `已写 ${count} 词 · 四级建议 60–95 词`;
+    const cur = state.transList[state.transIndex];
+    if (cur) {
+      state.drafts.trans[cur.id] = val;
+      saveState({ skipAutoSync: true });
+    }
   }
 
   function renderTransView() {
@@ -2353,8 +2688,12 @@
     hintsBox.innerHTML = `<strong>高频采分词组提示：</strong><ul>${(item.hints || []).map(h => `<li>${escapeHtml(h)}</li>`).join('')}</ul>`;
     $('btnToggleTransHints').textContent = '💡 显示高频词组提示';
 
-    $('transInput').value = '';
-    updateTransWordCount();
+    const savedDraft = (state.drafts.trans && state.drafts.trans[item.id]) || '';
+    $('transInput').value = savedDraft;
+    const trimmed = savedDraft.trim();
+    const count = trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
+    if ($('transWordCount')) $('transWordCount').textContent = `已写 ${count} 词 · 四级建议 60–95 词`;
+
     $('transRefBox').classList.add('hidden');
     $('transRefBox').innerHTML = '';
     $('transAiBox').classList.add('hidden');
@@ -2445,15 +2784,395 @@
       if (!parsed.zh || !parsed.reference) throw new Error('题目字段不完整，请重试');
       parsed.id = `trans-ai-${Date.now()}`;
       ensureCet4DrillLists();
+      state.customDrills.trans.unshift(parsed);
+      if (state.customDrills.trans.length > 12) state.customDrills.trans.length = 12;
       state.transList.unshift(parsed);
       state.transIndex = 0;
+      saveState();
       renderTransView();
-      showToast('已生成全新四级段落翻译题！');
+      showToast('已生成全新四级段落翻译题并永久保存！');
     } catch (err) {
       showToast(`出题失败：${err.message}`, 3200);
     } finally {
       btn.disabled = false;
       btn.textContent = '✨ AI 出新翻译真题';
+    }
+  }
+
+  // ==================== 四级听力精听模拟 (占分 35%) ====================
+  function renderListeningTranscript(item) {
+    const box = $('lisTranscriptBox');
+    if (!box || !item) return;
+    box.innerHTML = '<div class="sec-label" style="margin-bottom:4px;">双语精听原文（点击任意一句单独重听，抓清连读与考点）</div>';
+    (item.script || []).forEach((line, idx) => {
+      const row = document.createElement('div');
+      row.className = 'lis-line';
+      row.dataset.lisIdx = String(idx);
+      row.innerHTML = `
+        <div class="lis-line-top">
+          <span class="dlg-role-name" style="color:${line.speaker === 'F' ? 'var(--primary)' : 'var(--accent)'};">${escapeHtml(line.role || line.speaker)}</span>
+          <button class="audio-btn audio-btn-soft" type="button" data-play-line>🔊 精听此句</button>
+        </div>
+        <div class="dlg-en" style="font-size:14.5px;">${escapeHtml(line.en)}</div>
+        <div class="dlg-zh">${escapeHtml(line.zh)}</div>
+        ${line.tip ? `<div class="dlg-tip">考点/连读：${escapeHtml(line.tip)}</div>` : ''}
+      `;
+      row.querySelector('[data-play-line]').addEventListener('click', () => {
+        const slow = $('chkLisSlow')?.checked;
+        const pitch = line.speaker === 'M' ? 0.9 : (line.speaker === 'F' ? 1.12 : 1.0);
+        speakText(line.en, { rate: slow ? 0.85 : 1.0, pitch, forceTts: true });
+      });
+      box.appendChild(row);
+    });
+  }
+
+  function renderListeningView() {
+    ensureCet4DrillLists();
+    stopListeningPlayback();
+    const list = state.lisList;
+    if (!list.length || !$('lisQuestionList')) return;
+    if (state.lisIndex >= list.length) state.lisIndex = 0;
+    const item = list[state.lisIndex];
+
+    state.lisAnswers = new Array((item.questions || []).length).fill(-1);
+    state.lisSubmitted = false;
+
+    const pills = $('lisTopicPills');
+    pills.innerHTML = '';
+    list.forEach((l, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'unit-pill' + (idx === state.lisIndex ? ' active' : '');
+      btn.textContent = `${idx + 1}. ${l.title.replace(/^四级.+?\s*·\s*/, '')}`;
+      btn.addEventListener('click', () => {
+        state.lisIndex = idx;
+        renderListeningView();
+      });
+      pills.appendChild(btn);
+    });
+
+    $('lisTitle').textContent = item.title;
+    $('lisTag').textContent = item.tag || item.type || '四级听力';
+    $('lisProgressText').textContent = `共 ${(item.script || []).length} 句听力材料 · 点击「播放本段听力」开始盲听做题`;
+    $('lisScoreSummary').textContent = '';
+
+    const scriptBox = $('lisTranscriptBox');
+    scriptBox.classList.add('hidden');
+    if ($('btnLisToggleScript')) $('btnLisToggleScript').textContent = '👁 提前看原文';
+    renderListeningTranscript(item);
+
+    const qList = $('lisQuestionList');
+    qList.innerHTML = '';
+    (item.questions || []).forEach((qObj, qIdx) => {
+      const card = document.createElement('div');
+      card.className = 'listening-q-card';
+      card.dataset.qIdx = String(qIdx);
+      const optsHtml = (qObj.options || []).map((opt, oIdx) =>
+        `<button class="listening-opt-btn" type="button" data-q="${qIdx}" data-o="${oIdx}">${escapeHtml(opt)}</button>`
+      ).join('');
+      card.innerHTML = `
+        <div class="listening-q-stem">${escapeHtml(qObj.q)}</div>
+        <div class="listening-opts">${optsHtml}</div>
+        <div class="listening-q-explain hidden" data-exp="${qIdx}"></div>
+      `;
+      card.querySelectorAll('.listening-opt-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          if (state.lisSubmitted) return;
+          state.lisAnswers[qIdx] = Number(btn.dataset.o);
+          card.querySelectorAll('.listening-opt-btn').forEach(b => b.classList.remove('picked'));
+          btn.classList.add('picked');
+        });
+      });
+      qList.appendChild(card);
+    });
+  }
+
+  async function playListeningPassage() {
+    ensureCet4DrillLists();
+    const item = state.lisList[state.lisIndex];
+    if (!item || !item.script?.length) return;
+
+    stopSpeaking();
+    state.lisPlaying = true;
+    const myToken = ++state.lisCancelToken;
+    $('btnLisPlay')?.classList.add('hidden');
+    $('btnLisStop')?.classList.remove('hidden');
+
+    const total = item.script.length;
+    for (let i = 0; i < total; i++) {
+      if (myToken !== state.lisCancelToken) break;
+      const line = item.script[i];
+      if ($('lisProgressText')) {
+        $('lisProgressText').textContent = `🔊 正在播放第 ${i + 1} / ${total} 句（${line.role || '播音'}）...`;
+      }
+      document.querySelectorAll('.lis-line.playing').forEach(el => el.classList.remove('playing'));
+      const rowEl = document.querySelector(`.lis-line[data-lis-idx="${i}"]`);
+      if (rowEl) rowEl.classList.add('playing');
+
+      const slow = $('chkLisSlow')?.checked;
+      const pitch = line.speaker === 'M' ? 0.88 : (line.speaker === 'F' ? 1.12 : 1.0);
+      await speakText(line.en, { rate: slow ? 0.85 : 1.0, pitch, forceTts: true });
+      if (myToken !== state.lisCancelToken) break;
+      await new Promise(r => setTimeout(r, 420));
+    }
+
+    if (myToken === state.lisCancelToken) {
+      stopListeningPlayback();
+      if ($('lisProgressText')) {
+        $('lisProgressText').textContent = '✓ 本段听力播放完毕！选出答案后点「提交核对答案 & 解锁原文」';
+      }
+    }
+  }
+
+  function gradeListening() {
+    ensureCet4DrillLists();
+    const item = state.lisList[state.lisIndex];
+    if (!item) return;
+    state.lisSubmitted = true;
+    let right = 0;
+    const total = Math.max(1, (item.questions || []).length);
+
+    (item.questions || []).forEach((qObj, qIdx) => {
+      const picked = state.lisAnswers[qIdx];
+      const ok = picked === qObj.answer;
+      if (ok) right++;
+      const card = document.querySelector(`.listening-q-card[data-q-idx="${qIdx}"]`);
+      if (card) {
+        card.querySelectorAll('.listening-opt-btn').forEach(btn => {
+          const oi = Number(btn.dataset.o);
+          btn.disabled = true;
+          btn.classList.remove('picked');
+          if (oi === qObj.answer) btn.classList.add('ok');
+          else if (oi === picked && !ok) btn.classList.add('err');
+        });
+        const expEl = card.querySelector(`[data-exp="${qIdx}"]`);
+        if (expEl) {
+          expEl.classList.remove('hidden');
+          expEl.textContent = `${ok ? '✓ 回答正确！' : '✗ 选偏啦！'}${qObj.explain || ''}`;
+        }
+      }
+    });
+
+    const pct = Math.round((right / total) * 100);
+    $('lisScoreSummary').textContent = `本次听力得分：${right} / ${total} 题（正确率 ${pct}%）`;
+    $('lisTranscriptBox')?.classList.remove('hidden');
+    if ($('btnLisToggleScript')) $('btnLisToggleScript').textContent = '🙈 收起原文';
+
+    recordDailyStudy(Math.max(1, right));
+    recordQuizScore('四级听力', item.title.replace(/^四级.+?\s*·\s*/, ''), `${pct}%`, `答对 ${right} / ${total} 题`);
+    saveState();
+    showToast(right === total ? '听力全对！可以再点原文逐句跟读巩固连读！' : `听力批改完成：答对 ${right} / ${total} 题，原文已解锁！`);
+  }
+
+  async function aiGenerateListening() {
+    const btn = $('btnAiGenListening');
+    btn.disabled = true;
+    btn.textContent = '✨ 正在命题中...';
+    try {
+      const raw = await callAI([
+        {
+          role: 'system',
+          content: `你是大学英语四级 (CET-4) 听力命题专家。请出一套全新的四级长对话或短新闻听力仿真题（含 4-5 句自然地道英文对话/播报 + 3 道四选一真题风格听力题），严格只输出合法 JSON（不要 Markdown 代码块）：
+{
+  "title": "四级长对话 · 主题名称(8-14字)",
+  "tag": "AI 命题 · 四级听力",
+  "type": "长对话",
+  "script": [
+    {"speaker":"M或F或N","role":"男同学/女同学/主播","en":"地道英文原句","zh":"中文翻译","tip":"简短连读或考点提示"}
+  ],
+  "questions": [
+    {"q":"1. 英文问题？","options":["A. ...","B. ...","C. ...","D. ..."],"answer":0,"explain":"中文解析"}
+  ]
+}
+要求：answer 为 0-3 的整数索引，questions 必须恰好 3 题。`
+        },
+        {
+          role: 'user',
+          content: '请围绕大学校园学习、图书馆、社团、兼职、旅行或前沿科技新闻，生成一套全新的四级听力套题。'
+        }
+      ]);
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error('AI 返回格式不是合法 JSON');
+      const parsed = JSON.parse(match[0]);
+      if (!Array.isArray(parsed.script) || !Array.isArray(parsed.questions) || parsed.questions.length < 2) {
+        throw new Error('听力题目结构校验未通过，请重试');
+      }
+      parsed.id = `lis-ai-${Date.now()}`;
+      ensureCet4DrillLists();
+      state.customDrills.listening.unshift(parsed);
+      if (state.customDrills.listening.length > 10) state.customDrills.listening.length = 10;
+      state.lisList.unshift(parsed);
+      state.lisIndex = 0;
+      saveState();
+      renderListeningView();
+      showToast('已生成全新四级听力套题并永久保存，点击播放开始盲听！');
+    } catch (err) {
+      showToast(`生成失败：${err.message}`, 3200);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI 生成全新听力套题';
+    }
+  }
+
+  // ==================== 四级作文实战 (15 分制 · 占分 15%) ====================
+  function updateWritingWordCount(saveDraft = true) {
+    const val = $('writingInput')?.value || '';
+    const trimmed = val.trim();
+    const count = trimmed ? trimmed.split(/\s+/).filter(Boolean).length : 0;
+    const el = $('wrtWordCount');
+    if (el) {
+      const inRange = count >= 120 && count <= 180;
+      el.classList.toggle('word-count-ok', inRange);
+      el.textContent = inRange
+        ? `已写 ${count} 词 · 完美命中四级 120–180 词区间 ✓`
+        : `已写 ${count} 词 · 四级标准 120–180 词`;
+    }
+    if (saveDraft) {
+      const cur = state.wrtList[state.wrtIndex];
+      if (cur) {
+        state.drafts.writing[cur.id] = val;
+        saveState({ skipAutoSync: true });
+      }
+    }
+  }
+
+  function renderWritingView() {
+    ensureCet4DrillLists();
+    const list = state.wrtList;
+    if (!list.length || !$('wrtPromptText')) return;
+    if (state.wrtIndex >= list.length) state.wrtIndex = 0;
+    const item = list[state.wrtIndex];
+
+    const pills = $('wrtTopicPills');
+    pills.innerHTML = '';
+    list.forEach((w, idx) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'unit-pill' + (idx === state.wrtIndex ? ' active' : '');
+      btn.textContent = `${idx + 1}. ${w.title.replace(/^.+?\s*·\s*/, '')}`;
+      btn.addEventListener('click', () => {
+        state.wrtIndex = idx;
+        renderWritingView();
+      });
+      pills.appendChild(btn);
+    });
+
+    $('wrtTitle').textContent = item.title;
+    $('wrtTag').textContent = item.tag || '四级作文';
+    $('wrtPromptText').textContent = item.prompt;
+
+    const outBox = $('wrtOutlineBox');
+    outBox.classList.add('hidden');
+    outBox.innerHTML = `<strong>三段式高分提纲与万能骨架：</strong><ul>${(item.outline || []).map(o => `<li>${escapeHtml(o)}</li>`).join('')}</ul>`;
+    if ($('btnToggleWrtOutline')) $('btnToggleWrtOutline').textContent = '💡 显示三段式高分提纲与模板句';
+
+    const savedDraft = (state.drafts.writing && state.drafts.writing[item.id]) || '';
+    $('writingInput').value = savedDraft;
+    updateWritingWordCount(false);
+
+    $('wrtSampleBox').classList.add('hidden');
+    $('wrtSampleBox').innerHTML = '';
+    $('wrtAiBox').classList.add('hidden');
+    $('wrtAiBox').textContent = '';
+  }
+
+  function revealWritingSample() {
+    ensureCet4DrillLists();
+    const item = state.wrtList[state.wrtIndex];
+    if (!item) return;
+    const box = $('wrtSampleBox');
+    box.classList.remove('hidden');
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+        <strong style="color:var(--primary);">四级 14 分档高分范文</strong>
+        <button class="audio-btn audio-btn-soft" type="button" id="btnSpeakWrtSample">🔊 朗读范文</button>
+      </div>
+      <div class="trans-ref-en" style="white-space:pre-line;">${escapeHtml(item.sample || '')}</div>
+      <div class="sec-label">阅卷加分亮点拆解</div>
+      <ul class="trans-points-list">${(item.highlights || []).map(h => `<li>${escapeHtml(h)}</li>`).join('')}</ul>
+    `;
+    $('btnSpeakWrtSample')?.addEventListener('click', () => speakText(item.sample, { forceTts: true }));
+  }
+
+  async function aiGradeWriting() {
+    ensureCet4DrillLists();
+    const item = state.wrtList[state.wrtIndex];
+    const essay = ($('writingInput')?.value || '').trim();
+    if (!item) return;
+    const wordCount = essay ? essay.split(/\s+/).filter(Boolean).length : 0;
+    if (wordCount < 35) {
+      showToast('请至少写够 35 个英文词再提交给 AI 批改！');
+      return;
+    }
+    const btn = $('btnAiGradeWriting');
+    const aiBox = $('wrtAiBox');
+    btn.disabled = true;
+    aiBox.classList.remove('hidden');
+    aiBox.textContent = '✨ AI 阅卷老师正在按大学英语四级 15 分制标准逐段批改并为你升格词句...';
+
+    try {
+      const reply = await callAI([
+        {
+          role: 'system',
+          content: '你是大学英语四级 (CET-4) 作文阅卷组长。请严格按四级官方 15 分制标准（14分档/11分档/8分档/5分档/2分档）批改大一新生的英文作文。输出分点清晰，禁止 Markdown 标题符号：1. 预计得分（X / 15 分）与字数/切题/结构总评；2. 语法与拼写逐句纠错（列出原句 -> 修改后）；3. 词汇与句型升格建议（至少给 3 处从高中词升级成四级高分表达）；4. 保留学生核心观点的 14 分冲刺润色全文。'
+        },
+        {
+          role: 'user',
+          content: `【作文题目】\n${item.prompt}\n\n【学生作文（共 ${wordCount} 词）】\n${essay}`
+        }
+      ]);
+      aiBox.textContent = reply;
+      recordDailyStudy(3);
+      saveState();
+      showToast('四级作文 AI 15 分制精批完成！');
+    } catch (err) {
+      aiBox.textContent = `批改失败：${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
+  }
+
+  async function aiGenerateWriting() {
+    const btn = $('btnAiGenWriting');
+    btn.disabled = true;
+    btn.textContent = '✨ 正在出题...';
+    try {
+      const raw = await callAI([
+        {
+          role: 'system',
+          content: `你是大学英语四级 (CET-4) 写作命题专家。请出一道全新的大一四级仿真作文题（120-180词），严格只输出合法 JSON（不要 Markdown 代码块）：
+{
+  "title": "体裁 · 中文主题（如：议论文 · 社交媒体对大学生专注力的影响）",
+  "tag": "AI 命题 · 四级作文",
+  "prompt": "Directions: For this part, you are allowed 30 minutes to write an essay on ... (120-180 words).",
+  "outline": ["第一段思路与英文模板句", "第二段思路与英文模板句", "第三段思路与英文模板句"],
+  "sample": "一篇 135-165 词的四级 14 分档范文（用 \\n\\n 分三段）",
+  "highlights": ["高分衔接/词汇亮点1", "亮点2", "亮点3"]
+}`
+        },
+        {
+          role: 'user',
+          content: '请围绕当代大学校园、职业规划、人工智能、健康作息、团队合作或书信建议，生成一道全新的四级作文真题。'
+        }
+      ]);
+      const match = raw.match(/\{[\s\S]*\}/);
+      if (!match) throw new Error('AI 返回格式不是合法 JSON');
+      const parsed = JSON.parse(match[0]);
+      if (!parsed.prompt || !parsed.sample) throw new Error('作文题目字段不完整，请重试');
+      parsed.id = `wrt-ai-${Date.now()}`;
+      ensureCet4DrillLists();
+      state.customDrills.writing.unshift(parsed);
+      if (state.customDrills.writing.length > 10) state.customDrills.writing.length = 10;
+      state.wrtList.unshift(parsed);
+      state.wrtIndex = 0;
+      saveState();
+      renderWritingView();
+      showToast('已生成全新四级作文题并永久保存！');
+    } catch (err) {
+      showToast(`出题失败：${err.message}`, 3200);
+    } finally {
+      btn.disabled = false;
+      btn.textContent = '✨ AI 出新四级作文题';
     }
   }
 
@@ -2475,11 +3194,21 @@
     box.innerHTML = '';
     const allWords = getAllWords();
     const allSpoken = getAllSpoken();
+    const q = (state.notebookQuery || '').trim().toLowerCase();
+    const clearBtn = $('btnClearMasteredHard');
+    if (clearBtn) clearBtn.classList.toggle('hidden', state.notebookTab !== 'hard');
 
     if (state.notebookTab === 'hard') {
-      const list = state.hardIds.map(id => allWords.find(w => w.id === id)).filter(Boolean);
-      if (list.length === 0) {
+      const fullList = state.hardIds.map(id => allWords.find(w => w.id === id)).filter(Boolean);
+      const list = q
+        ? fullList.filter(w => w.word.toLowerCase().includes(q) || (w.meaning || '').toLowerCase().includes(q))
+        : fullList;
+      if (fullList.length === 0) {
         box.innerHTML = '<div class="card empty-state">目前难词本空空如也！背词或测验时遇到拿不准的词会自动收录到这里。</div>';
+        return;
+      }
+      if (list.length === 0) {
+        box.innerHTML = `<div class="card empty-state">难词本中未搜到包含 “${escapeHtml(q)}” 的单词。</div>`;
         return;
       }
       list.forEach(w => {
@@ -2512,10 +3241,20 @@
         box.appendChild(card);
       });
     } else {
-      const favWords = state.favWordIds.map(id => allWords.find(w => w.id === id)).filter(Boolean);
-      const favSpoken = state.favSpokenIds.map(id => allSpoken.find(s => s.id === id)).filter(Boolean);
-      if (favWords.length === 0 && favSpoken.length === 0) {
+      const fullFavWords = state.favWordIds.map(id => allWords.find(w => w.id === id)).filter(Boolean);
+      const fullFavSpoken = state.favSpokenIds.map(id => allSpoken.find(s => s.id === id)).filter(Boolean);
+      const favWords = q
+        ? fullFavWords.filter(w => w.word.toLowerCase().includes(q) || (w.meaning || '').toLowerCase().includes(q))
+        : fullFavWords;
+      const favSpoken = q
+        ? fullFavSpoken.filter(s => (s.native || '').toLowerCase().includes(q) || (s.scene || '').toLowerCase().includes(q))
+        : fullFavSpoken;
+      if (fullFavWords.length === 0 && fullFavSpoken.length === 0) {
         box.innerHTML = '<div class="card empty-state">收藏夹还是空的，遇到喜欢的词汇或地道口语点右上角「☆ 收藏」即可随时复习！</div>';
+        return;
+      }
+      if (favWords.length === 0 && favSpoken.length === 0) {
+        box.innerHTML = `<div class="card empty-state">收藏夹中未搜到包含 “${escapeHtml(q)}” 的内容。</div>`;
         return;
       }
       favWords.forEach(w => {
@@ -2724,6 +3463,24 @@
         </div>
       `;
     }).join('');
+
+    // 近期测验与四级专项成绩趋势
+    const qhEl = $('quizHistoryList');
+    if (qhEl) {
+      if (!state.quizHistory.length) {
+        qhEl.innerHTML = '<div style="font-size:13px;color:var(--muted);padding:10px 0;">暂无测验成绩记录，完成一次综合测验、四级听力或选词填空后会自动记录在这里。</div>';
+      } else {
+        qhEl.innerHTML = state.quizHistory.slice(0, 12).map(h => `
+          <div class="qh-row">
+            <div>
+              <strong>${escapeHtml(h.kind)}</strong> · ${escapeHtml(h.title || '')}
+              <div style="font-size:11.5px;color:var(--muted);">${escapeHtml(h.date)}${h.detail ? ` · ${escapeHtml(h.detail)}` : ''}</div>
+            </div>
+            <span class="qh-score">${escapeHtml(String(h.score))}</span>
+          </div>
+        `).join('');
+      }
+    }
   }
 
   function renderGuides() {
@@ -3256,6 +4013,9 @@
       notes: state.notes,
       speakingScores: state.speakingScores,
       dailyHistory: state.dailyHistory,
+      quizHistory: state.quizHistory,
+      drafts: state.drafts,
+      customDrills: state.customDrills,
       settings: state.settings,
       onlinePack: state.onlinePack
     };
@@ -3278,24 +4038,70 @@
         state.dailyHistory[k] = Math.max(state.dailyHistory[k] || 0, Number(v) || 0);
       });
     }
+    if (Array.isArray(d.quizHistory)) {
+      const seen = new Set(state.quizHistory.map(h => `${h.date}|${h.kind}|${h.score}`));
+      d.quizHistory.forEach(h => {
+        const key = `${h.date}|${h.kind}|${h.score}`;
+        if (!seen.has(key)) {
+          seen.add(key);
+          state.quizHistory.push(h);
+        }
+      });
+      state.quizHistory = state.quizHistory.slice(0, 25);
+    }
+    if (d.drafts && typeof d.drafts === 'object') {
+      state.drafts.trans = { ...(d.drafts.trans || {}), ...(state.drafts.trans || {}) };
+      state.drafts.writing = { ...(d.drafts.writing || {}), ...(state.drafts.writing || {}) };
+    }
+    if (d.customDrills && typeof d.customDrills === 'object') {
+      ['cloze', 'trans', 'listening', 'writing'].forEach(key => {
+        const incoming = Array.isArray(d.customDrills[key]) ? d.customDrills[key] : [];
+        const existing = state.customDrills[key] || [];
+        const ids = new Set(existing.map(x => x.id));
+        incoming.forEach(item => {
+          if (item && item.id && !ids.has(item.id)) {
+            existing.push(item);
+            ids.add(item.id);
+          }
+        });
+        state.customDrills[key] = existing;
+      });
+      // 重置内存缓存列表，确保下次渲染合并最新云端 AI 新题
+      state.clozeList = [];
+      state.transList = [];
+      state.lisList = [];
+      state.wrtList = [];
+    }
     if (d.settings) state.settings = { ...state.settings, ...d.settings };
     if (d.onlinePack && Array.isArray(d.onlinePack.words)) {
       const existing = new Set(state.onlinePack.words.map(w => w.id));
       d.onlinePack.words.forEach(w => { if (!existing.has(w.id)) state.onlinePack.words.push(w); });
     }
-    saveState();
+    saveState({ skipAutoSync: true });
     saveOnlinePack();
   }
 
-  async function pushToGithubGist() {
-    const token = $('ghTokenInput').value.trim();
-    const gistId = $('ghGistIdInput').value.trim();
+  function scheduleAutoGhPush() {
+    if (!state.settings.ghAutoSync || !navigator.onLine) return;
+    const gh = getGhConfig();
+    if (!gh.token || !gh.gistId) return;
+    if (autoSyncTimerId) clearTimeout(autoSyncTimerId);
+    autoSyncTimerId = setTimeout(() => {
+      autoSyncTimerId = null;
+      pushToGithubGist(true);
+    }, 10000);
+  }
+
+  async function pushToGithubGist(silent = false) {
+    const gh = getGhConfig();
+    const token = ($('ghTokenInput')?.value || gh.token || '').trim();
+    const gistId = ($('ghGistIdInput')?.value || gh.gistId || '').trim();
     if (!token) {
-      showToast('请先填入带 gist 权限的 GitHub Token');
+      if (!silent) showToast('请先填入带 gist 权限的 GitHub Token');
       return;
     }
     localStorage.setItem(GH_KEY, JSON.stringify({ token, gistId }));
-    $('ghSyncLog').textContent = '正在加密上传学习进度到 GitHub 私有 Gist...';
+    if (!silent) $('ghSyncLog').textContent = '正在加密上传学习进度到 GitHub 私有 Gist...';
     try {
       const payload = JSON.stringify(buildFullSyncPayload(), null, 2);
       const endpoint = gistId ? `https://api.github.com/gists/${encodeURIComponent(gistId)}` : 'https://api.github.com/gists';
@@ -3320,25 +4126,31 @@
       }
       const data = await resp.json();
       if (data.id) {
-        $('ghGistIdInput').value = data.id;
+        if ($('ghGistIdInput')) $('ghGistIdInput').value = data.id;
         localStorage.setItem(GH_KEY, JSON.stringify({ token, gistId: data.id }));
       }
-      $('ghSyncLog').textContent = `✓ 已成功同步到 GitHub 私有 Gist！Gist ID：${data.id}（在另一台设备填入相同 Token 与 ID 即可拉取）`;
-      showToast('学习进度已同步到 GitHub！');
+      const timeStr = new Date().toLocaleTimeString('zh-CN');
+      if (silent) {
+        if ($('ghSyncLog')) $('ghSyncLog').textContent = `✓ 已于 ${timeStr} 自动静默同步到你的私有 Gist`;
+      } else {
+        $('ghSyncLog').textContent = `✓ 已成功同步到 GitHub 私有 Gist！Gist ID：${data.id}（在另一台设备填入相同 Token 与 ID 即可拉取）`;
+        showToast('学习进度已同步到 GitHub！');
+      }
     } catch (err) {
-      $('ghSyncLog').textContent = `上传失败：${err.message}`;
+      if (!silent) $('ghSyncLog').textContent = `上传失败：${err.message}`;
     }
   }
 
-  async function pullFromGithubGist() {
-    const token = $('ghTokenInput').value.trim();
-    const gistId = $('ghGistIdInput').value.trim();
+  async function pullFromGithubGist(silent = false) {
+    const gh = getGhConfig();
+    const token = ($('ghTokenInput')?.value || gh.token || '').trim();
+    const gistId = ($('ghGistIdInput')?.value || gh.gistId || '').trim();
     if (!token || !gistId) {
-      showToast('请同时填入 GitHub Token 和 Gist ID');
+      if (!silent) showToast('请同时填入 GitHub Token 和 Gist ID');
       return;
     }
     localStorage.setItem(GH_KEY, JSON.stringify({ token, gistId }));
-    $('ghSyncLog').textContent = '正在从 GitHub 拉取并合并学习进度...';
+    if (!silent) $('ghSyncLog').textContent = '正在从 GitHub 拉取并合并学习进度...';
     try {
       const resp = await fetch(`https://api.github.com/gists/${encodeURIComponent(gistId)}`, {
         headers: {
@@ -3351,11 +4163,18 @@
       const raw = data.files?.['lexicon-english-sync.json']?.content;
       if (!raw) throw new Error('该 Gist 中未找到学习存档文件');
       applyImportedPayload(JSON.parse(raw));
-      $('ghSyncLog').textContent = `✓ 已从 GitHub 合并最新进度（存档时间：${new Date(data.updated_at).toLocaleString('zh-CN')}）`;
-      showToast('GitHub 云端进度合并成功！');
-      loadWord(state.currentWord);
+      const updatedText = new Date(data.updated_at).toLocaleString('zh-CN');
+      if ($('ghSyncLog')) {
+        $('ghSyncLog').textContent = silent
+          ? `✓ 启动时已自动拉取合并最新云端进度（${updatedText}）`
+          : `✓ 已从 GitHub 合并最新进度（存档时间：${updatedText}）`;
+      }
+      if (!silent) {
+        showToast('GitHub 云端进度合并成功！');
+        loadWord(state.currentWord, { skipAutoSpeak: true });
+      }
     } catch (err) {
-      $('ghSyncLog').textContent = `拉取失败：${err.message}`;
+      if (!silent) $('ghSyncLog').textContent = `拉取失败：${err.message}`;
     }
   }
 
@@ -3833,6 +4652,20 @@
       saveState();
     });
 
+    $('btnWalkmanToggle')?.addEventListener('click', () => {
+      if (state.walkman.active) stopWalkman();
+      else startWalkman();
+    });
+    $('btnWalkmanPlayPause')?.addEventListener('click', toggleWalkmanPause);
+    $('btnWalkmanNext')?.addEventListener('click', () => {
+      if (!state.walkman.active) return;
+      stopAudioPlaybackOnly();
+      loadWord(null, { skipAutoSpeak: true });
+      state.walkman.token++;
+      runWalkmanLoop(state.walkman.token);
+    });
+    $('btnWalkmanStop')?.addEventListener('click', () => stopWalkman());
+
     $('btnSpeakNormal').addEventListener('click', () => state.currentWord && speakText(state.currentWord.word));
     $('btnSpeakSlow').addEventListener('click', () => state.currentWord && speakText(state.currentWord.word, { slow: true }));
     $('btnRevealWord').addEventListener('click', revealWordDetails);
@@ -3912,8 +4745,45 @@
       runAiWordAssist('请面向大一备考四级学生精讲这个词：核心词根、四六级常考搭配、口语怎么自然用出来、以及容易混淆的近义词对比。')
     );
 
-    $('btnSkipWord').addEventListener('click', () => loadWord());
-    $('btnNextWord').addEventListener('click', () => loadWord());
+    $('btnUndoWord')?.addEventListener('click', undoLastWordAction);
+    $('btnSkipWord').addEventListener('click', () => {
+      if (state.currentWord) pushUndoSnapshot(state.currentWord);
+      loadWord();
+    });
+    $('btnNextWord').addEventListener('click', () => {
+      if (state.currentWord) pushUndoSnapshot(state.currentWord);
+      loadWord();
+    });
+
+    // 手机端闪卡左右滑动手势（右滑=想起来了，左滑=完全陌生，未翻卡时先翻面）
+    const vocabCardEl = $('vocabCard');
+    if (vocabCardEl) {
+      let touchStartX = 0;
+      let touchStartY = 0;
+      let touchIgnored = false;
+      vocabCardEl.addEventListener('touchstart', e => {
+        if (!e.touches || e.touches.length !== 1) return;
+        const target = e.target;
+        touchIgnored = Boolean(target && target.closest('input, textarea, select, button, .collocation-row'));
+        touchStartX = e.touches[0].clientX;
+        touchStartY = e.touches[0].clientY;
+      }, { passive: true });
+      vocabCardEl.addEventListener('touchend', e => {
+        if (touchIgnored || !e.changedTouches || !e.changedTouches.length) return;
+        if (state.view !== 'vocab' || state.vocabMode !== 'flashcard' || !state.currentWord) return;
+        const dx = e.changedTouches[0].clientX - touchStartX;
+        const dy = e.changedTouches[0].clientY - touchStartY;
+        if (Math.abs(dx) < 68 || Math.abs(dy) > 48) return;
+        if (!state.wordRevealed) {
+          revealWordDetails();
+          return;
+        }
+        const cls = dx > 0 ? 'swipe-right-anim' : 'swipe-left-anim';
+        vocabCardEl.classList.add(cls);
+        setTimeout(() => vocabCardEl.classList.remove(cls), 180);
+        applySrsGrade(state.currentWord.id, dx > 0 ? 3 : 1, true);
+      }, { passive: true });
+    }
 
     // 视图 2：地道口语
     $('speakingSubTabs').addEventListener('click', e => {
@@ -3939,7 +4809,7 @@
     });
 
     $('btnPlayDialogue').addEventListener('click', playFullDialogue);
-    $('btnStopDialogue').addEventListener('click', stopSpeaking);
+    $('btnStopDialogue').addEventListener('click', () => stopSpeaking());
     $('chkRoleplay').addEventListener('change', renderActiveDialogue);
     $('chkHideZh').addEventListener('change', renderActiveDialogue);
     $('btnRecToggle').addEventListener('click', toggleAudioRecorder);
@@ -3976,7 +4846,7 @@
       rec.start();
     });
 
-    // 视图 3：综合测验与四级笔试实战
+    // 视图 3：综合测验与四级全科笔试实战
     $('quizSubTabs')?.addEventListener('click', e => {
       const btn = e.target.closest('.seg-btn');
       if (!btn) return;
@@ -3987,8 +4857,10 @@
       document.querySelectorAll('#view-quiz .sub-panel').forEach(p => {
         p.classList.toggle('active', p.id === `qsub-${state.quizSub}`);
       });
+      if (state.quizSub === 'listening') renderListeningView();
       if (state.quizSub === 'cloze') renderClozeView();
       if (state.quizSub === 'trans') renderTransView();
+      if (state.quizSub === 'writing') renderWritingView();
     });
 
     $('btnStartQuiz').addEventListener('click', startQuiz);
@@ -4009,10 +4881,25 @@
       $('quizSetupCard').classList.remove('hidden');
     });
 
+    // 四级听力精听事件
+    $('btnLisPlay')?.addEventListener('click', playListeningPassage);
+    $('btnLisStop')?.addEventListener('click', () => stopSpeaking());
+    $('btnLisToggleScript')?.addEventListener('click', () => {
+      const box = $('lisTranscriptBox');
+      if (!box) return;
+      const nowHidden = box.classList.toggle('hidden');
+      $('btnLisToggleScript').textContent = nowHidden ? '👁 提前看原文' : '🙈 收起原文';
+    });
+    $('btnGradeListening')?.addEventListener('click', gradeListening);
+    $('btnResetListening')?.addEventListener('click', renderListeningView);
+    $('btnAiGenListening')?.addEventListener('click', aiGenerateListening);
+
+    // 四级选词填空事件
     $('btnGradeCloze')?.addEventListener('click', gradeCloze);
     $('btnResetCloze')?.addEventListener('click', renderClozeView);
     $('btnAiGenCloze')?.addEventListener('click', aiGenerateCloze);
 
+    // 四级段落翻译事件
     $('btnToggleTransHints')?.addEventListener('click', () => {
       const box = $('transHintsBox');
       if (!box) return;
@@ -4029,6 +4916,23 @@
       $('transAiBox')?.classList.add('hidden');
     });
 
+    // 四级作文实战事件
+    $('btnToggleWrtOutline')?.addEventListener('click', () => {
+      const box = $('wrtOutlineBox');
+      if (!box) return;
+      const nowHidden = box.classList.toggle('hidden');
+      $('btnToggleWrtOutline').textContent = nowHidden ? '💡 显示三段式高分提纲与模板句' : '💡 收起三段式高分提纲';
+    });
+    $('writingInput')?.addEventListener('input', () => updateWritingWordCount(true));
+    $('btnShowWrtSample')?.addEventListener('click', revealWritingSample);
+    $('btnAiGradeWriting')?.addEventListener('click', aiGradeWriting);
+    $('btnAiGenWriting')?.addEventListener('click', aiGenerateWriting);
+    $('btnClearWriting')?.addEventListener('click', () => {
+      if ($('writingInput')) $('writingInput').value = '';
+      updateWritingWordCount(true);
+      $('wrtAiBox')?.classList.add('hidden');
+    });
+
     // 视图 4：词本与方法宝典
     $('notebookTabGroup').addEventListener('click', e => {
       const btn = e.target.closest('.seg-btn');
@@ -4037,6 +4941,22 @@
       btn.classList.add('active');
       state.notebookTab = btn.dataset.ntab;
       renderNotebookView();
+    });
+    $('notebookSearchInput')?.addEventListener('input', e => {
+      state.notebookQuery = e.target.value || '';
+      renderNotebookList();
+    });
+    $('btnClearMasteredHard')?.addEventListener('click', () => {
+      const before = state.hardIds.length;
+      state.hardIds = state.hardIds.filter(id => !isWordMastered(id));
+      const removed = before - state.hardIds.length;
+      if (removed === 0) {
+        showToast('难词本里暂无已达「已掌握」标准的单词');
+        return;
+      }
+      saveState();
+      renderNotebookList();
+      showToast(`已从难词本清理 ${removed} 个已掌握的词！`);
     });
     $('guideSubTabs').addEventListener('click', e => {
       const btn = e.target.closest('.seg-btn');
@@ -4091,8 +5011,8 @@
       await pullRemotePack(false);
     });
     $('btnAiExpandWords').addEventListener('click', aiBatchExpandWords);
-    $('btnGhPush').addEventListener('click', pushToGithubGist);
-    $('btnGhPull').addEventListener('click', pullFromGithubGist);
+    $('btnGhPush').addEventListener('click', () => pushToGithubGist(false));
+    $('btnGhPull').addEventListener('click', () => pullFromGithubGist(false));
     $('btnGhSave').addEventListener('click', () => {
       localStorage.setItem(GH_KEY, JSON.stringify({
         token: $('ghTokenInput').value.trim(),
@@ -4100,6 +5020,16 @@
       }));
       $('ghSyncLog').textContent = '✓ GitHub 同步配置已保存在本机浏览器！';
       showToast('GitHub 配置已保存');
+    });
+    $('chkGhAutoSync')?.addEventListener('change', e => {
+      state.settings.ghAutoSync = e.target.checked;
+      saveState({ skipAutoSync: true });
+      const gh = getGhConfig();
+      if (state.settings.ghAutoSync && (!gh.token || !gh.gistId)) {
+        showToast('提示：请先填好 Token 并点一次「上传进度到 GitHub」生成 Gist ID，之后即可自动同步！', 3400);
+      } else {
+        showToast(state.settings.ghAutoSync ? '已开启后台自动云同步' : '已关闭后台自动云同步');
+      }
     });
 
     $('studyStageSelect').addEventListener('change', e => {
@@ -4121,8 +5051,13 @@
       state.settings.voiceURI = e.target.value;
       saveState();
     });
+    $('chkRealAudio')?.addEventListener('change', e => {
+      state.settings.preferRealAudio = e.target.checked;
+      saveState();
+      showToast(e.target.checked ? '已开启联网真人词典发音优先' : '已切换为纯本地设备语音引擎');
+    });
     $('btnTestVoice').addEventListener('click', () => {
-      speakText('Practice makes progress. You are going to nail CET-4!');
+      speakText(state.settings.preferRealAudio !== false && navigator.onLine ? 'procrastinate' : 'Practice makes progress. You are going to nail CET-4!');
     });
 
     $('aiPresetRow').addEventListener('click', e => {
@@ -4228,6 +5163,8 @@
         revealWordDetails();
       } else if (e.key.toLowerCase() === 'r' && state.currentWord) {
         speakText(state.currentWord.word);
+      } else if (e.key.toLowerCase() === 'z') {
+        undoLastWordAction();
       } else if (['1', '2', '3', '4'].includes(e.key)) {
         const idx = Number(e.key) - 1;
         if (state.vocabMode === 'flashcard' && state.wordRevealed) {
@@ -4248,7 +5185,6 @@
   // ==================== 初始化 ====================
   window.addEventListener('DOMContentLoaded', () => {
     loadAll();
-    // 立刻同步加载内置本地的四六级全量词库（0ms，纯离线与双击 file:// 皆可用）
     hydrateBuiltinGlobalPacks();
     updateNetBadge();
     updateCounters();
@@ -4259,19 +5195,24 @@
 
     const hasRec = Boolean(getSpeechRecognitionCtor());
     $('speechSupportStatus').textContent = hasRec
-      ? '✓ 已支持标准读音、麦克风实时跟读打分与自听录音'
-      : '✓ 已支持美/英标准读音与自听录音对比（Chrome/Edge 支持实时打分）';
+      ? '✓ 已支持真人词典发音、麦克风实时跟读打分与 AI 听音精评'
+      : '✓ 已支持真人词典发音与自听录音对比（支持 AI 原生听音评分）';
 
     bindEvents();
+    // 0ms 首屏立刻展示精讲旗舰词，不等待 4MB 词书解析阻塞页面
     loadWord();
 
-    // 兜底检查 IndexedDB + 联网时静默同步轻量扩充包
+    // 后台异步加载全量四六级词书（IndexedDB / 本地脚本 / SW 离线缓存三保险）
     loadAllEnabledPacks(true);
     if (navigator.onLine && location.protocol.startsWith('http')) {
       pullRemotePack(true);
+      const gh = getGhConfig();
+      if (state.settings.ghAutoSync && gh.token && gh.gistId) {
+        pullFromGithubGist(true);
+      }
     }
 
-    // 注册离线优先 Service Worker v6（原子缓存应用与四六级本地词包）
+    // 注册离线优先 Service Worker v7（原子缓存应用与四六级本地词包）
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
