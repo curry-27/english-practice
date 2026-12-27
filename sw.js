@@ -1,5 +1,5 @@
 // 语境英语 · PWA 离线缓存服务 v7（异步秒开 + 原子离线全词库 + 联网后台静默更新，断网/飞行模式/弱网 100% 可用）
-const CACHE_NAME = 'lexicon-english-pwa-v7';
+const CACHE_NAME = 'lexicon-english-pwa-v8';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -7,6 +7,7 @@ const CORE_ASSETS = [
   './data.js',
   './packs/cet4-full.js',
   './packs/cet6-full.js',
+  './cloud_sync.js',
   './app.js',
   './remote_pack_sample.json',
   './app_icon.png',

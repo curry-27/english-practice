@@ -519,8 +519,12 @@
       })
     );
     updateCounters();
-    if (!opts.skipAutoSync && state.settings.ghAutoSync) {
-      scheduleAutoGhPush();
+    if (!opts.skipAutoSync) {
+      if (window.SuiteCloudSync) {
+        window.SuiteCloudSync.notifyLocalChange();
+      } else if (state.settings.ghAutoSync) {
+        scheduleAutoGhPush();
+      }
     }
   }
 
@@ -5011,14 +5015,30 @@
       await pullRemotePack(false);
     });
     $('btnAiExpandWords').addEventListener('click', aiBatchExpandWords);
-    $('btnGhPush').addEventListener('click', () => pushToGithubGist(false));
-    $('btnGhPull').addEventListener('click', () => pullFromGithubGist(false));
+    $('btnGhPush').addEventListener('click', () => {
+      const tok = $('ghTokenInput').value.trim();
+      const gid = $('ghGistIdInput').value.trim();
+      if (tok) {
+        localStorage.setItem('curry_suite_gh_sync_v1', JSON.stringify({ token: tok, gistId: gid, autoSync: true }));
+      }
+      if (window.SuiteCloudSync) window.SuiteCloudSync.syncNow();
+      else pushToGithubGist(false);
+    });
+    $('btnGhPull').addEventListener('click', () => {
+      const tok = $('ghTokenInput').value.trim();
+      const gid = $('ghGistIdInput').value.trim();
+      if (tok) {
+        localStorage.setItem('curry_suite_gh_sync_v1', JSON.stringify({ token: tok, gistId: gid, autoSync: true }));
+      }
+      if (window.SuiteCloudSync && !gid) window.SuiteCloudSync.syncNow();
+      else pullFromGithubGist(false);
+    });
     $('btnGhSave').addEventListener('click', () => {
-      localStorage.setItem(GH_KEY, JSON.stringify({
-        token: $('ghTokenInput').value.trim(),
-        gistId: $('ghGistIdInput').value.trim()
-      }));
-      $('ghSyncLog').textContent = '✓ GitHub 同步配置已保存在本机浏览器！';
+      const tok = $('ghTokenInput').value.trim();
+      const gid = $('ghGistIdInput').value.trim();
+      localStorage.setItem(GH_KEY, JSON.stringify({ token: tok, gistId: gid }));
+      localStorage.setItem('curry_suite_gh_sync_v1', JSON.stringify({ token: tok, gistId: gid, autoSync: true }));
+      $('ghSyncLog').textContent = '✓ GitHub 同步配置已保存在本机（四科自动共享）！';
       showToast('GitHub 配置已保存');
     });
     $('chkGhAutoSync')?.addEventListener('change', e => {
@@ -5204,10 +5224,54 @@
 
     // 后台异步加载全量四六级词书（IndexedDB / 本地脚本 / SW 离线缓存三保险）
     loadAllEnabledPacks(true);
+    if (window.SuiteCloudSync) {
+      window.SuiteCloudSync.register({
+        appId: 'english',
+        appName: '语境英语 · 科学背词与口语台',
+        fileName: 'lexicon-english-sync.json',
+        exportPayload(meta, H) {
+          const base = buildFullSyncPayload();
+          base._trHard = H.prepareLocalListTrack(meta, 'hard', state.hardIds || [], x => x);
+          base._trFavW = H.prepareLocalListTrack(meta, 'favW', state.favWordIds || [], x => x);
+          base._trFavS = H.prepareLocalListTrack(meta, 'favS', state.favSpokenIds || [], x => x);
+          return base;
+        },
+        importAndMerge(remote, meta, H) {
+          if (!remote || typeof remote !== 'object') return;
+          // 按更高熟练度/更新复习时间智能合并每个单词的 SRS 记录
+          if (remote.srs && typeof remote.srs === 'object') {
+            Object.entries(remote.srs).forEach(([wid, rInfo]) => {
+              const lInfo = state.srs[wid];
+              if (!lInfo) {
+                state.srs[wid] = rInfo;
+              } else {
+                const lReps = Number(lInfo.reps) || 0;
+                const rReps = Number(rInfo && rInfo.reps) || 0;
+                const lDue = Number(lInfo.nextReview) || 0;
+                const rDue = Number(rInfo && rInfo.nextReview) || 0;
+                if (rReps > lReps || (rReps === lReps && rDue > lDue)) {
+                  state.srs[wid] = rInfo;
+                }
+              }
+            });
+          }
+          const mergedHard = H.mergeTrackedList(meta, 'hard', state.hardIds || [], remote.hardIds || [], remote._trHard, x => x);
+          const mergedFavW = H.mergeTrackedList(meta, 'favW', state.favWordIds || [], remote.favWordIds || [], remote._trFavW, x => x);
+          const mergedFavS = H.mergeTrackedList(meta, 'favS', state.favSpokenIds || [], remote.favSpokenIds || [], remote._trFavS, x => x);
+          const copy = Object.assign({}, remote, { srs: state.srs });
+          applyImportedPayload(copy);
+          state.hardIds = mergedHard;
+          state.favWordIds = mergedFavW;
+          state.favSpokenIds = mergedFavS;
+          saveState({ skipAutoSync: true });
+          updateCounters();
+        }
+      });
+    }
     if (navigator.onLine && location.protocol.startsWith('http')) {
       pullRemotePack(true);
       const gh = getGhConfig();
-      if (state.settings.ghAutoSync && gh.token && gh.gistId) {
+      if (!window.SuiteCloudSync && state.settings.ghAutoSync && gh.token && gh.gistId) {
         pullFromGithubGist(true);
       }
     }
