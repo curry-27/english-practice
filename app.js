@@ -24,9 +24,14 @@
     favWordIds: [],
     favSpokenIds: [],
     notes: {},
+    noteTimes: {},
+    srsTimes: {},
+    dailyParts: {},
+    dailyReset: 0,
     speakingScores: {},
     dailyHistory: {}, // { 'YYYY-MM-DD': number }
     quizHistory: [], // [{ date, kind, title, score, detail }]
+    draftTimes: {},
     drafts: { trans: {}, writing: {} },
     customDrills: { cloze: [], trans: [], listening: [], writing: [] },
     combo: 0,
@@ -435,9 +440,14 @@
       if (Array.isArray(saved.favWordIds)) state.favWordIds = saved.favWordIds;
       if (Array.isArray(saved.favSpokenIds)) state.favSpokenIds = saved.favSpokenIds;
       if (saved.notes) state.notes = saved.notes;
+      state.noteTimes = saved.noteTimes || {};
+      state.srsTimes = saved.srsTimes || {};
+      state.dailyParts = saved.dailyParts || {};
+      state.dailyReset = saved.dailyReset || 0;
       if (saved.speakingScores) state.speakingScores = saved.speakingScores;
       if (saved.dailyHistory) state.dailyHistory = saved.dailyHistory;
       if (Array.isArray(saved.quizHistory)) state.quizHistory = saved.quizHistory;
+      state.draftTimes = saved.draftTimes || {};
       if (saved.drafts && typeof saved.drafts === 'object') {
         state.drafts = {
           trans: saved.drafts.trans || {},
@@ -496,7 +506,8 @@
     $('aiModel').value = ai.model || 'gemini-2.5-flash';
     $('aiApiKey').value = ai.apiKey || '';
 
-    const gh = getGhConfig();
+    const gh = window.SuiteCloudSync?.loadAuthConfig?.() || getGhConfig();
+    if (gh.token) $('chkGhAutoSync').checked = gh.autoSync !== false;
     $('ghTokenInput').value = gh.token || '';
     $('ghGistIdInput').value = gh.gistId || '';
   }
@@ -510,10 +521,12 @@
         favWordIds: state.favWordIds,
         favSpokenIds: state.favSpokenIds,
         notes: state.notes,
+        noteTimes: state.noteTimes, srsTimes: state.srsTimes,
+        dailyParts: state.dailyParts, dailyReset: state.dailyReset,
         speakingScores: state.speakingScores,
         dailyHistory: state.dailyHistory,
-        quizHistory: state.quizHistory.slice(0, 25),
-        drafts: state.drafts,
+        quizHistory: state.quizHistory,
+        drafts: state.drafts, draftTimes: state.draftTimes,
         customDrills: state.customDrills,
         settings: state.settings
       })
@@ -535,13 +548,14 @@
     const hh = String(now.getHours()).padStart(2, '0');
     const min = String(now.getMinutes()).padStart(2, '0');
     state.quizHistory.unshift({
+      id: window.crypto.randomUUID?.() || Date.now() + '-' + Math.random(),
+      at: now.getTime(),
       date: `${mm}-${dd} ${hh}:${min}`,
       kind,
       title,
       score,
       detail
     });
-    if (state.quizHistory.length > 25) state.quizHistory.length = 25;
   }
 
   function saveOnlinePack() {
@@ -664,9 +678,42 @@
     return streak;
   }
 
-  function recordDailyStudy(amount = 1) {
-    const k = todayKey(0);
-    state.dailyHistory[k] = (state.dailyHistory[k] || 0) + amount;
+  // 旧记录没有设备明细，保留公共基数。新增与撤销分别按设备累计，重复同步不叠加。
+  function dayParts(day) {
+    return state.dailyParts[day] ||= { legacy: [state.dailyHistory[day] || 0, 0] };
+  }
+
+  function sumDay(day) {
+    state.dailyHistory[day] = Math.max(0, Object.values(dayParts(day))
+      .reduce((n, [added, undone]) => n + added - undone, 0));
+  }
+
+  function recordDailyStudy(amount = 1, day = todayKey(0)) {
+    const id = window.SuiteCloudSync?.getDeviceId?.() || 'offline';
+    const pair = dayParts(day)[id] ||= [0, 0];
+    pair[amount < 0 ? 1 : 0] += Math.abs(amount);
+    sumDay(day);
+  }
+
+  function mergeDays(d) {
+    const reset = d.dailyReset || 0;
+    if (reset < state.dailyReset) return;
+    if (reset > state.dailyReset) {
+      state.dailyHistory = {};
+      state.dailyParts = {};
+      state.dailyReset = reset;
+      state.undoStack = [];
+      state.attempt = null;
+    }
+    for (const [day, count] of Object.entries(d.dailyHistory || {})) {
+      const parts = dayParts(day);
+      const incoming = d.dailyParts?.[day] || { legacy: [Number(count) || 0, 0] };
+      for (const [id, pair] of Object.entries(incoming)) {
+        const local = parts[id] || [0, 0];
+        parts[id] = [Math.max(local[0], pair[0]), Math.max(local[1], pair[1])];
+      }
+      sumDay(day);
+    }
   }
 
   function updateCounters() {
@@ -1404,6 +1451,8 @@
   function loadWord(targetWord, opts = {}) {
     const w = targetWord || pickNextWord();
     if (!w) return;
+    clearTimeout(state.advanceTimer);
+    state.attempt = null;
     state.currentWord = w;
     state.wordRevealed = false;
     state.wordAnswered = false;
@@ -1538,8 +1587,21 @@
     }
   }
 
+  function distinctMeanings(targetWord, pool) {
+    const meanings = new Set([formatPosMeaning(targetWord)]);
+    const distractors = [];
+    for (const w of sampleRandom(pool, 24, targetWord.id)) {
+      const meaning = formatPosMeaning(w);
+      if (!meaning || meanings.has(meaning)) continue;
+      meanings.add(meaning);
+      distractors.push(w);
+      if (distractors.length === 3) break;
+    }
+    return distractors;
+  }
+
   function buildVocabChoiceOptions(targetWord) {
-    const distractors = sampleRandom(getAllWords(), 3, targetWord.id);
+    const distractors = distinctMeanings(targetWord, getAllWords());
     const options = [targetWord, ...distractors].sort(() => Math.random() - 0.5);
     const letters = ['A', 'B', 'C', 'D'];
     const box = $('vocabOptionsArea');
@@ -1558,6 +1620,7 @@
 
   function handleVocabOptionPick(isCorrect, clickedBtn, correctId) {
     if (state.wordAnswered) return;
+    beginAttempt();
     state.wordAnswered = true;
 
     const buttons = Array.from($('vocabOptionsArea').querySelectorAll('.option-btn'));
@@ -1584,7 +1647,6 @@
       state.combo = 0;
       banner.className = 'result-banner err';
       banner.textContent = '✗ 记混啦！已自动加入「难词本」，看看下方的词根与谐音记忆法加深印象吧';
-      addHardWord(state.currentWord.id);
       applySrsGrade(state.currentWord.id, 1, false);
     }
 
@@ -1600,6 +1662,7 @@
     }
     const target = state.currentWord.word.trim();
     const isExact = raw.toLowerCase() === target.toLowerCase();
+    beginAttempt();
     state.wordAnswered = true;
 
     // 逐字母对比高亮
@@ -1630,7 +1693,6 @@
       state.combo = 0;
       banner.className = 'result-banner err';
       banner.textContent = '拼写还有一点偏差，已收入「难词本」并安排稍后重现巩固！';
-      addHardWord(state.currentWord.id);
       applySrsGrade(state.currentWord.id, 1, false);
     }
 
@@ -1658,49 +1720,61 @@
   }
 
   function pushUndoSnapshot(wordObj) {
-    if (!wordObj) return;
-    const wid = wordObj.id;
-    const today = todayKey(0);
-    state.undoStack.push({
-      wordObj,
-      wordId: wid,
-      prevSrs: state.srs[wid] ? { ...state.srs[wid] } : null,
-      prevHardIds: [...state.hardIds],
-      prevRequeueIds: [...state.requeueIds],
-      prevTodayCount: state.dailyHistory[today] || 0,
+    const id = wordObj.id;
+    const snap = {
+      wordObj, wordId: id, day: todayKey(0), counted: false,
+      prevSrs: state.srs[id] ? { ...state.srs[id] } : null,
+      wasHard: state.hardIds.includes(id),
+      wasQueued: state.requeueIds.includes(id),
       prevCombo: state.combo
-    });
+    };
+    state.undoStack.push(snap);
     if (state.undoStack.length > 15) state.undoStack.shift();
     updateUndoButton();
+    return snap;
+  }
+
+  function beginAttempt() {
+    return state.attempt ||= pushUndoSnapshot(state.currentWord);
+  }
+
+  function restoreMembership(snap) {
+    for (const [list, included] of [[state.hardIds, snap.wasHard], [state.requeueIds, snap.wasQueued]]) {
+      const index = list.indexOf(snap.wordId);
+      if (included && index < 0) list.unshift(snap.wordId);
+      if (!included && index >= 0) list.splice(index, 1);
+    }
   }
 
   function undoLastWordAction() {
-    if (!state.undoStack.length) {
-      showToast('没有可撤销的上一步记录');
-      return;
-    }
     const snap = state.undoStack.pop();
+    if (!snap) return showToast('没有可撤销的上一步记录');
     updateUndoButton();
-    if (snap.prevSrs) state.srs[snap.wordId] = snap.prevSrs;
-    else delete state.srs[snap.wordId];
-    state.hardIds = snap.prevHardIds;
-    state.requeueIds = snap.prevRequeueIds;
-    state.dailyHistory[todayKey(0)] = snap.prevTodayCount;
-    state.combo = snap.prevCombo;
-    saveState();
+    if (snap.counted) {
+      const id = snap.wordId;
+      if (snap.prevSrs) state.srs[id] = snap.prevSrs;
+      else delete state.srs[id];
+      state.srsTimes[id] = Date.now();
+      restoreMembership(snap);
+      recordDailyStudy(-1, snap.day);
+      state.combo = snap.prevCombo;
+      saveState();
+    }
     loadWord(snap.wordObj, { skipAutoSpeak: true });
     revealWordDetails();
-    showToast(`已撤销，回到 “${snap.wordObj.word}” 并恢复原记忆状态！`, 2000);
+    showToast('已撤销上一步，恢复原记忆状态', 2000);
   }
 
-  function applySrsGrade(wordId, grade, autoAdvance = true) {
-    if (state.view === 'vocab' && state.currentWord && state.currentWord.id === wordId) {
-      pushUndoSnapshot(state.currentWord);
-    }
-    const cur = getWordSrs(wordId);
+  function applySrsGrade(wordId, grade, autoAdvance = true, fromQuiz = false) {
+    const snap = state.view === 'vocab' && state.currentWord?.id === wordId && !fromQuiz ? beginAttempt() : null;
+    // 手动微调从本次作答前的状态重新计算，不重复打卡。
+    if (snap?.counted) restoreMembership(snap);
+    const cur = snap ? (snap.prevSrs || { reps: 0, interval: 0, ease: 2.5, lapses: 0 }) : getWordSrs(wordId);
     const next = computeNextSrs(cur, grade);
     state.srs[wordId] = next;
-    recordDailyStudy(1);
+    state.srsTimes[wordId] = next.lastReviewed;
+    if (!snap?.counted) recordDailyStudy(1);
+    if (snap) snap.counted = true;
 
     if (grade === 1) {
       addHardWord(wordId);
@@ -1726,7 +1800,8 @@
         4: `已加速掌握！下次复习：${formatIntervalLabel(next.interval)}`
       };
       showToast(tipMap[grade], 1800);
-      setTimeout(() => loadWord(), 240);
+      clearTimeout(state.advanceTimer);
+      state.advanceTimer = setTimeout(() => loadWord(), 240);
     }
   }
 
@@ -2285,7 +2360,7 @@
     const qs = [];
 
     const makeVocabQ = (w, isListen = false) => {
-      const others = sampleRandom(words, 3, w.id);
+      const others = distinctMeanings(w, words);
       const opts = [w, ...others].sort(() => Math.random() - 0.5);
       return {
         kind: isListen ? 'listen' : 'vocab',
@@ -2346,6 +2421,7 @@
     if (scope === 'hard' && state.hardIds.length < 3) {
       showToast('难词本不足 3 词，已自动混合核心词库组卷');
     }
+    state.quiz.finished = false;
     state.quiz.questions = buildQuizQuestions(scope, count);
     state.quiz.answers = new Array(count).fill(-1);
     state.quiz.index = 0;
@@ -2418,6 +2494,8 @@
   }
 
   function finishQuiz() {
+    if (state.quiz.finished) return;
+    state.quiz.finished = true;
     if (state.quiz.timerId) {
       clearInterval(state.quiz.timerId);
       state.quiz.timerId = null;
@@ -2432,10 +2510,10 @@
       const ok = picked === item.correctIndex;
       if (ok) {
         right++;
-        if (item.wordId) applySrsGrade(item.wordId, 3, false);
+        if (item.wordId) applySrsGrade(item.wordId, 3, false, true);
       } else if (item.wordId) {
         addHardWord(item.wordId);
-        applySrsGrade(item.wordId, 1, false);
+        applySrsGrade(item.wordId, 1, false, true);
       }
 
       const row = document.createElement('div');
@@ -2658,7 +2736,8 @@
     const cur = state.transList[state.transIndex];
     if (cur) {
       state.drafts.trans[cur.id] = val;
-      saveState({ skipAutoSync: true });
+      state.draftTimes['trans:' + cur.id] = Date.now();
+      saveState();
     }
   }
 
@@ -3035,7 +3114,8 @@
       const cur = state.wrtList[state.wrtIndex];
       if (cur) {
         state.drafts.writing[cur.id] = val;
-        saveState({ skipAutoSync: true });
+        state.draftTimes['writing:' + cur.id] = Date.now();
+        saveState();
       }
     }
   }
@@ -3762,6 +3842,7 @@
     const cur = getWordSrs(wordId);
     const now = Date.now();
     if (!cur.lastReviewed || cur.dueAt > now) {
+      state.srsTimes[wordId] = now;
       state.srs[wordId] = {
         ...cur,
         dueAt: now - 1000,
@@ -4015,10 +4096,12 @@
       favWordIds: state.favWordIds,
       favSpokenIds: state.favSpokenIds,
       notes: state.notes,
+      noteTimes: state.noteTimes, srsTimes: state.srsTimes,
+      dailyParts: state.dailyParts, dailyReset: state.dailyReset,
       speakingScores: state.speakingScores,
       dailyHistory: state.dailyHistory,
       quizHistory: state.quizHistory,
-      drafts: state.drafts,
+      drafts: state.drafts, draftTimes: state.draftTimes,
       customDrills: state.customDrills,
       settings: state.settings,
       onlinePack: state.onlinePack
@@ -4027,35 +4110,60 @@
 
   function applyImportedPayload(d) {
     if (!d || typeof d !== 'object') throw new Error('无效的数据格式');
-    if (d.srs) state.srs = { ...state.srs, ...d.srs };
+    for (const id of new Set([...Object.keys(d.srs || {}), ...Object.keys(d.srsTimes || {})])) {
+      const incoming = d.srs?.[id];
+      const at = d.srsTimes?.[id] || incoming?.lastReviewed || 0;
+      const localAt = state.srsTimes[id] || state.srs[id]?.lastReviewed || 0;
+      if (at > localAt || (!localAt && !state.srs[id] && incoming)) {
+        if (incoming) state.srs[id] = incoming;
+        else delete state.srs[id];
+        state.srsTimes[id] = at;
+        state.undoStack = state.undoStack.filter(s => s.wordId !== id);
+        if (state.attempt?.wordId === id) state.attempt = null;
+        if (state.currentWord?.id === id) $('wStageTag').textContent = getStageLabel(getWordSrs(id));
+      }
+    }
     if (Array.isArray(d.hardIds)) state.hardIds = Array.from(new Set([...d.hardIds, ...state.hardIds]));
     if (Array.isArray(d.favWordIds)) state.favWordIds = Array.from(new Set([...d.favWordIds, ...state.favWordIds]));
     if (Array.isArray(d.favSpokenIds)) state.favSpokenIds = Array.from(new Set([...d.favSpokenIds, ...state.favSpokenIds]));
-    if (d.notes) state.notes = { ...state.notes, ...d.notes };
+    for (const [id, text] of Object.entries(d.notes || {})) {
+      const at = d.noteTimes?.[id] || 0;
+      if (!Object.hasOwn(state.notes, id) || at > (state.noteTimes[id] || 0)) {
+        if (state.currentWord?.id === id && $('wordNoteInput').value === (state.notes[id] || '')) {
+          $('wordNoteInput').value = text;
+        }
+        state.notes[id] = text;
+        state.noteTimes[id] = at;
+      }
+    }
     if (d.speakingScores) {
       Object.entries(d.speakingScores).forEach(([k, v]) => {
         state.speakingScores[k] = Math.max(state.speakingScores[k] || 0, Number(v) || 0);
       });
     }
-    if (d.dailyHistory) {
-      Object.entries(d.dailyHistory).forEach(([k, v]) => {
-        state.dailyHistory[k] = Math.max(state.dailyHistory[k] || 0, Number(v) || 0);
-      });
-    }
+    mergeDays(d);
     if (Array.isArray(d.quizHistory)) {
-      const seen = new Set(state.quizHistory.map(h => `${h.date}|${h.kind}|${h.score}`));
-      d.quizHistory.forEach(h => {
-        const key = `${h.date}|${h.kind}|${h.score}`;
-        if (!seen.has(key)) {
-          seen.add(key);
-          state.quizHistory.push(h);
-        }
-      });
-      state.quizHistory = state.quizHistory.slice(0, 25);
+      const key = h => h.id || JSON.stringify([h.date, h.kind, h.title, h.score, h.detail]);
+      const seen = new Set(state.quizHistory.map(key));
+      for (const h of d.quizHistory) {
+        if (!seen.has(key(h))) state.quizHistory.push(h);
+        seen.add(key(h));
+      }
+      state.quizHistory.sort((a, b) => (b.at || 0) - (a.at || 0));
     }
-    if (d.drafts && typeof d.drafts === 'object') {
-      state.drafts.trans = { ...(d.drafts.trans || {}), ...(state.drafts.trans || {}) };
-      state.drafts.writing = { ...(d.drafts.writing || {}), ...(state.drafts.writing || {}) };
+    for (const kind of ['trans', 'writing']) {
+      for (const [id, draft] of Object.entries(d.drafts?.[kind] || {})) {
+        const key = kind + ':' + id;
+        const at = d.draftTimes?.[key] || 0;
+        if (!Object.hasOwn(state.drafts[kind], id) || at > (state.draftTimes[key] || 0)) {
+          const current = kind === 'trans' ? state.transList[state.transIndex] : state.wrtList[state.wrtIndex];
+          const input = $(kind === 'trans' ? 'transInput' : 'writingInput');
+          if (current?.id === id && input && document.activeElement !== input &&
+              input.value === (state.drafts[kind][id] || '')) input.value = draft;
+          state.drafts[kind][id] = draft;
+          state.draftTimes[key] = at;
+        }
+      }
     }
     if (d.customDrills && typeof d.customDrills === 'object') {
       ['cloze', 'trans', 'listening', 'writing'].forEach(key => {
@@ -4065,16 +4173,14 @@
         incoming.forEach(item => {
           if (item && item.id && !ids.has(item.id)) {
             existing.push(item);
+            const active = { cloze: state.clozeList, trans: state.transList,
+              listening: state.lisList, writing: state.wrtList }[key];
+            if (active.length && !active.some(q => q.id === item.id)) active.push(item);
             ids.add(item.id);
           }
         });
         state.customDrills[key] = existing;
       });
-      // 重置内存缓存列表，确保下次渲染合并最新云端 AI 新题
-      state.clozeList = [];
-      state.transList = [];
-      state.lisList = [];
-      state.wrtList = [];
     }
     if (d.settings) state.settings = { ...state.settings, ...d.settings };
     if (d.onlinePack && Array.isArray(d.onlinePack.words)) {
@@ -4691,13 +4797,14 @@
       $('spellHintLine').textContent = masked;
     });
     $('btnSpellGiveUp').addEventListener('click', () => {
-      if (!state.currentWord) return;
+      if (!state.currentWord || state.wordAnswered) return;
       $('spellInput').value = '';
+      beginAttempt();
       state.wordAnswered = true;
+      state.combo = 0;
       $('wWord').classList.remove('hidden');
       $('spellPromptStage').classList.add('hidden');
       $('wPos').classList.remove('hidden');
-      addHardWord(state.currentWord.id);
       applySrsGrade(state.currentWord.id, 1, false);
       speakText(state.currentWord.word);
       revealWordDetails();
@@ -4733,6 +4840,7 @@
 
     $('btnSaveWordNote').addEventListener('click', () => {
       if (!state.currentWord) return;
+      state.noteTimes[state.currentWord.id] = Date.now();
       state.notes[state.currentWord.id] = $('wordNoteInput').value.trim();
       saveState();
       showToast('个人记忆笔记已保存！');
@@ -4751,11 +4859,11 @@
 
     $('btnUndoWord')?.addEventListener('click', undoLastWordAction);
     $('btnSkipWord').addEventListener('click', () => {
-      if (state.currentWord) pushUndoSnapshot(state.currentWord);
+      if (state.currentWord && !state.attempt) pushUndoSnapshot(state.currentWord);
       loadWord();
     });
     $('btnNextWord').addEventListener('click', () => {
-      if (state.currentWord) pushUndoSnapshot(state.currentWord);
+      if (state.currentWord && !state.attempt) pushUndoSnapshot(state.currentWord);
       loadWord();
     });
 
@@ -5015,34 +5123,29 @@
       await pullRemotePack(false);
     });
     $('btnAiExpandWords').addEventListener('click', aiBatchExpandWords);
+    function saveCloudSettings() {
+      const sync = window.SuiteCloudSync;
+      const previous = sync.loadAuthConfig();
+      const token = $('ghTokenInput').value.trim() || previous.token;
+      const gistId = $('ghGistIdInput').value.trim() || previous.gistId;
+      if (!token) { showToast('请先配置同步口令'); return false; }
+      sync.saveAuthConfig({ token, gistId, autoSync: $('chkGhAutoSync').checked });
+      return true;
+    }
     $('btnGhPush').addEventListener('click', () => {
-      const tok = $('ghTokenInput').value.trim();
-      const gid = $('ghGistIdInput').value.trim();
-      if (tok) {
-        localStorage.setItem('curry_suite_gh_sync_v1', JSON.stringify({ token: tok, gistId: gid, autoSync: true }));
-      }
-      if (window.SuiteCloudSync) window.SuiteCloudSync.syncNow();
-      else pushToGithubGist(false);
+      if (saveCloudSettings()) window.SuiteCloudSync.syncSaved();
     });
     $('btnGhPull').addEventListener('click', () => {
-      const tok = $('ghTokenInput').value.trim();
-      const gid = $('ghGistIdInput').value.trim();
-      if (tok) {
-        localStorage.setItem('curry_suite_gh_sync_v1', JSON.stringify({ token: tok, gistId: gid, autoSync: true }));
-      }
-      if (window.SuiteCloudSync && !gid) window.SuiteCloudSync.syncNow();
-      else pullFromGithubGist(false);
+      if (saveCloudSettings()) window.SuiteCloudSync.syncSaved('pull-only');
     });
     $('btnGhSave').addEventListener('click', () => {
-      const tok = $('ghTokenInput').value.trim();
-      const gid = $('ghGistIdInput').value.trim();
-      localStorage.setItem(GH_KEY, JSON.stringify({ token: tok, gistId: gid }));
-      localStorage.setItem('curry_suite_gh_sync_v1', JSON.stringify({ token: tok, gistId: gid, autoSync: true }));
-      $('ghSyncLog').textContent = '✓ GitHub 同步配置已保存在本机（四科自动共享）！';
-      showToast('GitHub 配置已保存');
+      if (saveCloudSettings()) showToast('GitHub 配置已保存');
     });
     $('chkGhAutoSync')?.addEventListener('change', e => {
       state.settings.ghAutoSync = e.target.checked;
+      const sync = window.SuiteCloudSync;
+      const auth = sync.loadAuthConfig();
+      if (auth.token) sync.saveAuthConfig({ ...auth, autoSync: e.target.checked });
       saveState({ skipAutoSync: true });
       const gh = getGhConfig();
       if (state.settings.ghAutoSync && (!gh.token || !gh.gistId)) {
@@ -5164,6 +5267,10 @@
     $('btnResetStats').addEventListener('click', () => {
       if (!confirm('确认重置每日打卡记录吗？（你的词库、难词本和收藏会保留）')) return;
       state.dailyHistory = {};
+      state.dailyParts = {};
+      state.dailyReset = Date.now();
+      state.undoStack = [];
+      state.attempt = null;
       state.combo = 0;
       saveState();
       showToast('打卡统计已重置');
@@ -5238,31 +5345,17 @@
         },
         importAndMerge(remote, meta, H) {
           if (!remote || typeof remote !== 'object') return;
-          // 按更高熟练度/更新复习时间智能合并每个单词的 SRS 记录
-          if (remote.srs && typeof remote.srs === 'object') {
-            Object.entries(remote.srs).forEach(([wid, rInfo]) => {
-              const lInfo = state.srs[wid];
-              if (!lInfo) {
-                state.srs[wid] = rInfo;
-              } else {
-                const lReps = Number(lInfo.reps) || 0;
-                const rReps = Number(rInfo && rInfo.reps) || 0;
-                const lDue = Number(lInfo.nextReview) || 0;
-                const rDue = Number(rInfo && rInfo.nextReview) || 0;
-                if (rReps > lReps || (rReps === lReps && rDue > lDue)) {
-                  state.srs[wid] = rInfo;
-                }
-              }
-            });
-          }
           const mergedHard = H.mergeTrackedList(meta, 'hard', state.hardIds || [], remote.hardIds || [], remote._trHard, x => x);
           const mergedFavW = H.mergeTrackedList(meta, 'favW', state.favWordIds || [], remote.favWordIds || [], remote._trFavW, x => x);
           const mergedFavS = H.mergeTrackedList(meta, 'favS', state.favSpokenIds || [], remote.favSpokenIds || [], remote._trFavS, x => x);
-          const copy = Object.assign({}, remote, { srs: state.srs });
-          applyImportedPayload(copy);
+          applyImportedPayload({ ...remote, settings: undefined, hardIds: undefined,
+            favWordIds: undefined, favSpokenIds: undefined });
           state.hardIds = mergedHard;
           state.favWordIds = mergedFavW;
           state.favSpokenIds = mergedFavS;
+          updateWordActionChips();
+          updateUndoButton();
+          if (state.view === 'notebook') renderNotebookView();
           saveState({ skipAutoSync: true });
           updateCounters();
         }
