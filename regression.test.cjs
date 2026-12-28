@@ -126,3 +126,38 @@ test('较新的遗忘记录优先于旧的高熟练度，撤销后不会被旧�
   ctx.applyImportedPayload({ srs: { w: { reps: 5, lastReviewed: 10 } } });
   assert.equal(ctx.state.srs.w, undefined);
 });
+
+test('四六级词库和内置专项练习的完整性',()=>{
+  const window={};
+  for (const file of ['data.js','packs/cet4-full.js','packs/cet6-full.js'])
+    vm.runInNewContext(fs.readFileSync(file,'utf8'),{window});
+  for(const pack of [window.CET4_PACK,window.CET6_PACK]){
+    assert.equal(pack.words.length,pack.count);
+    assert.equal(new Set(pack.words.map(w=>w.i)).size,pack.count);
+    assert.equal(new Set(pack.words.map(w=>w.w.trim().toLowerCase())).size,pack.count);
+    for(const w of pack.words)assert.ok(w.m.trim() && w.w.trim() && !/[�\x00]/.test(w.w+w.m));
+  }
+  const {validListening,validCloze}=functions('validListening validCloze',{});
+  for(const q of window.EnglishBank.CET4_LISTENING){
+    assert.ok(validListening(q));
+    assert.ok(!validListening({...q,questions:q.questions.map(x=>({...x,answer:4}))}));
+  }
+  for(const q of window.EnglishBank.CET4_CLOZE){
+    assert.equal(q.segments.length,q.answers.length+1);
+    assert.equal(new Set(q.answers).size,q.answers.length);
+    assert.ok(q.answers.every(k=>q.wordBank.some(b=>b.key===k)));
+    if(q.answers.length===6)assert.ok(validCloze(q));
+  }
+});
+test('小题库不重复、不跨范围组卷，没有口语题时混合组卷不崩溃',()=>{
+  const words=['one','two','three','four','ONE'].map((word,id)=>({id:String(id),word,meaning:word}));
+  const ctx=functions('sampleRandom formatPosMeaning distinctMeanings buildQuizQuestions',{
+    window:{EnglishBank:{VOCAB_CATEGORIES:{}}},state:{hardIds:['0']},getAllWords:()=>words,getAllSpoken:()=>[]
+  });
+  for(const [scope,count] of [['hard',1],['mixed',4],['spoken',0],['cet4',0]]){
+    const qs=ctx.buildQuizQuestions(scope,20);
+    assert.equal(qs.length,count);
+    assert.equal(new Set(qs.map(q=>q.audioText.toLowerCase())).size,count);
+    for(const q of qs)assert.equal(q.options[q.correctIndex],q.audioText);
+  }
+});

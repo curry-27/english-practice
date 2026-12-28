@@ -1593,7 +1593,7 @@
     const distractors = [];
     for (const w of sampleRandom(pool, 24, targetWord.id)) {
       const meaning = formatPosMeaning(w);
-      if (!meaning || meanings.has(meaning)) continue;
+      if (!meaning || meanings.has(meaning) || (w.word && w.word.trim().toLowerCase() === targetWord.word?.trim().toLowerCase())) continue;
       meanings.add(meaning);
       distractors.push(w);
       if (distractors.length === 3) break;
@@ -2393,7 +2393,7 @@
     };
 
     const makeSpokenQ = sp => {
-      const others = sampleRandom(spoken, 3, sp.id);
+      const others = sampleRandom(uniqueSpoken, 3, sp.id);
       const opts = [sp, ...others].sort(() => Math.random() - 0.5);
       return {
         kind: 'spoken',
@@ -2411,36 +2411,32 @@
     else if (scope === 'cet6') vocabPool = words.filter(w => w.category === 'cet6');
     else if (scope === 'hard') {
       const hardPool = words.filter(w => state.hardIds.includes(w.id));
-      vocabPool = hardPool.length >= 3 ? hardPool : words;
+      vocabPool = hardPool;
     }
 
-    const pickedVocab = sampleRandom(vocabPool, Math.min(count, vocabPool.length));
-    const pickedSpoken = sampleRandom(spoken, Math.min(count, spoken.length));
-
-    for (let i = 0; i < count; i++) {
-      if (scope === 'spoken') {
-        qs.push(makeSpokenQ(pickedSpoken[i % pickedSpoken.length]));
-      } else if (scope === 'listen') {
-        qs.push(makeVocabQ(pickedVocab[i % pickedVocab.length], true));
-      } else if (scope === 'mixed') {
-        if (i % 3 === 2) qs.push(makeSpokenQ(pickedSpoken[Math.floor(i / 3) % pickedSpoken.length]));
-        else if (i % 3 === 1) qs.push(makeVocabQ(pickedVocab[i % pickedVocab.length], true));
-        else qs.push(makeVocabQ(pickedVocab[i % pickedVocab.length], false));
-      } else {
-        qs.push(makeVocabQ(pickedVocab[i % pickedVocab.length], false));
-      }
+    const unique = (list, field) => Array.from(new Map(list.filter(o => o[field]?.trim()).map(o => [o[field].trim().toLowerCase(), o])).values());
+    const uniqueSpoken = unique(spoken, 'native');
+    const pickedVocab = sampleRandom(unique(vocabPool, 'word'), count);
+    const pickedSpoken = sampleRandom(uniqueSpoken, count);
+    while (qs.length < count) {
+      const useSpoken = scope === 'spoken' || (scope === 'mixed' && pickedSpoken.length && (qs.length % 3 === 2 || !pickedVocab.length));
+      const item = useSpoken ? pickedSpoken.pop() : pickedVocab.pop();
+      if (!item) break;
+      const q = useSpoken ? makeSpokenQ(item) : makeVocabQ(item, scope === 'listen' || (scope === 'mixed' && qs.length % 3 === 1));
+      if (q.options.length >= 2 && q.correctIndex >= 0) qs.push(q);
     }
     return qs;
   }
 
   function startQuiz() {
     const scope = $('quizScope').value;
-    const count = Number($('quizCount').value || 10);
-    if (scope === 'hard' && state.hardIds.length < 3) {
-      showToast('难词本不足 3 词，已自动混合核心词库组卷');
-    }
+    const requested = Number($('quizCount').value || 10);
+    const questions = buildQuizQuestions(scope, requested);
+    const count = questions.length;
+    if (!count) return showToast('当前范围暂无可用题目，请先添加词汇或切换范围');
+    if (count < requested) showToast('已按可用题量组卷，共 ' + count + ' 题，不重复出题');
     state.quiz.finished = false;
-    state.quiz.questions = buildQuizQuestions(scope, count);
+    state.quiz.questions = questions;
     state.quiz.answers = new Array(count).fill(-1);
     state.quiz.index = 0;
     state.quiz.secondsLeft = count * 60;
@@ -2529,7 +2525,7 @@
       if (ok) {
         right++;
         if (item.wordId) applySrsGrade(item.wordId, 3, false, true);
-      } else if (item.wordId) {
+      } else if (picked >= 0 && item.wordId) {
         addHardWord(item.wordId);
         applySrsGrade(item.wordId, 1, false, true);
       }
@@ -2539,7 +2535,7 @@
       row.innerHTML = `
         <div style="display:flex;justify-content:space-between;gap:8px;margin-bottom:4px;">
           <strong>第 ${idx + 1} 题 · ${escapeHtml(item.badge)}</strong>
-          <span class="badge ${ok ? 'badge-online' : 'badge-stage'}">${ok ? '✓ 正确' : '✗ 错题已收录'}</span>
+          <span class="badge ${ok ? 'badge-online' : 'badge-stage'}">${ok ? '✓ 正确' : picked < 0 ? '未作答' : item.wordId ? '✗ 已收进难词本' : '✗ 答错'}</span>
         </div>
         <div style="margin-bottom:4px;">${escapeHtml(item.prompt)}</div>
         <div style="font-size:13px;color:var(--muted);">你的选择：${picked >= 0 ? escapeHtml(item.options[picked]) : '未作答'} ｜ 正确答案：<strong>${escapeHtml(item.options[item.correctIndex])}</strong></div>
@@ -2553,7 +2549,7 @@
     recordQuizScore('综合测验', scopeLabel, `${score} 分`, `答对 ${right} / ${qz.questions.length} 题`);
     saveState();
     $('quizScoreNum').textContent = score;
-    $('quizScoreTitle').textContent = score >= 90 ? '表现惊艳！四级势在必得' : score >= 70 ? '基础扎实，把错词巩固一下就稳了' : '查漏补缺很及时！错词已全部收进难词本';
+    $('quizScoreTitle').textContent = score >= 90 ? '表现惊艳！四级势在必得' : score >= 70 ? '基础扎实，把错词巩固一下就稳了' : '建议对照解析复习未得分的题目';
     $('quizScoreSub').textContent = `共 ${qz.questions.length} 题，答对 ${right} 题，正确率 ${score}%`;
 
     $('quizRunningCard').classList.add('hidden');
@@ -2563,13 +2559,13 @@
   // ==================== 视图 3 扩展：四级全科笔试（听力 / 选词填空 / 段落翻译 / 作文） ====================
   function ensureCet4DrillLists() {
     if (!state.clozeList.length && Array.isArray(window.EnglishBank?.CET4_CLOZE)) {
-      state.clozeList = [...(state.customDrills.cloze || []), ...window.EnglishBank.CET4_CLOZE.map(x => ({ ...x }))];
+      state.clozeList = [...(state.customDrills.cloze || []).filter(validCloze), ...window.EnglishBank.CET4_CLOZE.map(x => ({ ...x }))];
     }
     if (!state.transList.length && Array.isArray(window.EnglishBank?.CET4_TRANSLATIONS)) {
       state.transList = [...(state.customDrills.trans || []), ...window.EnglishBank.CET4_TRANSLATIONS.map(x => ({ ...x }))];
     }
     if (!state.lisList.length && Array.isArray(window.EnglishBank?.CET4_LISTENING)) {
-      state.lisList = [...(state.customDrills.listening || []), ...window.EnglishBank.CET4_LISTENING.map(x => ({ ...x }))];
+      state.lisList = [...(state.customDrills.listening || []).filter(validListening), ...window.EnglishBank.CET4_LISTENING.map(x => ({ ...x }))];
     }
     if (!state.wrtList.length && Array.isArray(window.EnglishBank?.CET4_WRITING)) {
       state.wrtList = [...(state.customDrills.writing || []), ...window.EnglishBank.CET4_WRITING.map(x => ({ ...x }))];
@@ -2588,6 +2584,7 @@
 
   function renderClozeView() {
     ensureCet4DrillLists();
+    state.clozeSubmitted = false;
     const list = state.clozeList;
     if (!list.length || !$('clozePassageBox')) return;
     if (state.clozeIndex >= list.length) state.clozeIndex = 0;
@@ -2607,7 +2604,7 @@
       pills.appendChild(btn);
     });
 
-    $('clozeTitle').textContent = item.title;
+    $('clozeTitle').textContent = (/^cloze-ai-\d+$/.test(item.id) ? '【AI 参考练习 · 不计入成绩】' : '') + item.title;
     $('clozeTag').textContent = item.tag || '四级高频';
     $('clozeScoreSummary').textContent = '';
     $('clozeExplainBox').classList.add('hidden');
@@ -2653,11 +2650,32 @@
     });
   }
 
+  function validCloze(item) {
+    const bank = item?.wordBank;
+    return Array.isArray(bank) && bank.length === 8 && bank.every(b => /^[A-H]$/.test(b?.key) && b.word?.trim()) &&
+      new Set(bank.map(b => b.key)).size === 8 && new Set(bank.map(b => b.word.trim().toLowerCase())).size === 8 &&
+      Array.isArray(item.segments) && item.segments.length === 7 && item.segments.every(t => typeof t === "string") &&
+      Array.isArray(item.answers) && item.answers.length === 6 && new Set(item.answers).size === 6 && item.answers.every(k => bank.some(b => b.key === k));
+  }
+
+  function validListening(item) {
+    return Array.isArray(item?.script) && item.script.length > 0 && Array.isArray(item.questions) && item.questions.length === 3 &&
+      item.questions.every(q => q?.q && Array.isArray(q.options) && q.options.length === 4 && Number.isInteger(q.answer) &&
+        q.options[q.answer] && q.options.every(o => typeof o === "string" && o.replace(/^[A-D][.、:：]\s*/, "").trim()) &&
+        new Set(q.options.map(o => o.replace(/^[A-D][.、:：]\s*/, "").trim().toLowerCase())).size === 4);
+  }
+
   function gradeCloze() {
     ensureCet4DrillLists();
     const item = state.clozeList[state.clozeIndex];
     if (!item) return;
     const selects = Array.from(document.querySelectorAll('#clozePassageBox .cloze-select'));
+    if (state.clozeSubmitted || !selects.length) return;
+    if (!selects.some(sel => sel.value)) return showToast('请先作答');
+    const chosen = selects.map(sel => sel.value).filter(Boolean);
+    if (new Set(chosen).size !== chosen.length) return showToast('同一个词不能重复填入多个空');
+    state.clozeSubmitted = true;
+    selects.forEach(sel => { sel.disabled = true; });
     const bankMap = new Map((item.wordBank || []).map(b => [b.key, b]));
     let right = 0;
     const expHtml = [];
@@ -2690,6 +2708,7 @@
     expBox.innerHTML = `<div class="sec-label" style="margin-bottom:6px;">逐空词性与语境精讲</div>${expHtml.join('')}`;
     expBox.classList.remove('hidden');
 
+    if (/^cloze-ai-\d+$/.test(item.id)) return showToast('AI 参考答案未经核验，本次不计入成绩');
     recordDailyStudy(Math.max(1, right));
     recordQuizScore('选词填空', item.title.replace(/^真题风\s*·\s*/, ''), `${pct}%`, `答对 ${right} / ${total} 空`);
     saveState();
@@ -2725,7 +2744,7 @@
       const match = raw.match(/\{[\s\S]*\}/);
       if (!match) throw new Error('AI 返回格式不是合法 JSON');
       const parsed = JSON.parse(match[0]);
-      if (!Array.isArray(parsed.wordBank) || !Array.isArray(parsed.segments) || !Array.isArray(parsed.answers) || parsed.segments.length !== parsed.answers.length + 1) {
+      if (!parsed.title || !validCloze(parsed)) {
         throw new Error('题目空格数量校验未通过，请重试一次');
       }
       parsed.id = `cloze-ai-${Date.now()}`;
@@ -2952,7 +2971,7 @@
       pills.appendChild(btn);
     });
 
-    $('lisTitle').textContent = item.title;
+    $('lisTitle').textContent = (/^lis-ai-\d+$/.test(item.id) ? '【AI 参考练习 · 不计入成绩】' : '') + item.title;
     $('lisTag').textContent = item.tag || item.type || '四级听力';
     $('lisProgressText').textContent = `共 ${(item.script || []).length} 句听力材料 · 点击「播放本段听力」开始盲听做题`;
     $('lisScoreSummary').textContent = '';
@@ -3029,6 +3048,8 @@
     ensureCet4DrillLists();
     const item = state.lisList[state.lisIndex];
     if (!item) return;
+    if (state.lisSubmitted) return;
+    if (!state.lisAnswers.some(v => v >= 0)) return showToast('请先作答');
     state.lisSubmitted = true;
     let right = 0;
     const total = Math.max(1, (item.questions || []).length);
@@ -3059,6 +3080,7 @@
     $('lisTranscriptBox')?.classList.remove('hidden');
     if ($('btnLisToggleScript')) $('btnLisToggleScript').textContent = '🙈 收起原文';
 
+    if (/^lis-ai-\d+$/.test(item.id)) return showToast('AI 参考答案未经核验，本次不计入成绩');
     recordDailyStudy(Math.max(1, right));
     recordQuizScore('四级听力', item.title.replace(/^四级.+?\s*·\s*/, ''), `${pct}%`, `答对 ${right} / ${total} 题`);
     saveState();
@@ -3095,7 +3117,7 @@
       const match = raw.match(/\{[\s\S]*\}/);
       if (!match) throw new Error('AI 返回格式不是合法 JSON');
       const parsed = JSON.parse(match[0]);
-      if (!Array.isArray(parsed.script) || !Array.isArray(parsed.questions) || parsed.questions.length < 2) {
+      if (!parsed.title || !validListening(parsed)) {
         throw new Error('听力题目结构校验未通过，请重试');
       }
       parsed.id = `lis-ai-${Date.now()}`;
@@ -5403,4 +5425,20 @@
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
   });
+})();
+
+// 交卷或换题时布局会立即移动，避免第二下误点新出现的控件。保留键盘操作和双指缩放。
+(() => {
+  let last = null;
+  document.addEventListener('click', e => {
+    if (!e.detail) return;
+    if (last && e.timeStamp - last.time < 350 && Math.hypot(e.clientX - last.x, e.clientY - last.y) < 24) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    const button = e.target.closest('button');
+    last = button && /^(btnSubmitExam|btnQuitExam|btnSubmitQuiz|btnQuizNext|btnNextQ|btnNextWord|btnNext|btnStartQuiz|btnStartExam|btnRevealSelf|btnRevealAnswer)$/.test(button.id)
+      ? { time: e.timeStamp, x: e.clientX, y: e.clientY } : null;
+  }, true);
 })();
