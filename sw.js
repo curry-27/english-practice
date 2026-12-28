@@ -1,5 +1,5 @@
 // 语境英语 · PWA 离线缓存服务 v7（异步秒开 + 原子离线全词库 + 联网后台静默更新，断网/飞行模式/弱网 100% 可用）
-const CACHE_NAME = 'lexicon-english-pwa-v12';
+const CACHE_NAME = 'lexicon-english-pwa-v13';
 const CORE_ASSETS = [
   './study.js',
   './study.css',
@@ -43,7 +43,13 @@ const CORE_ASSETS = [
 // 安装阶段：把应用本体 + 6,500+ 四六级词书一次性原子写入本机离线缓存
 self.addEventListener('install', event => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then(cache => cache.addAll(CORE_ASSETS.map(path => new Request(path, {cache:'reload'})))).then(() => self.skipWaiting())
+    caches.open(CACHE_NAME).then(async cache => {
+      // 先缓存界面。词包与页面并行下载时，优先复用同一份 HTTP 缓存。
+      const isPack = path => path.startsWith('./packs/');
+      const shell = CORE_ASSETS.filter(path => !isPack(path));
+      await cache.addAll(shell.map(path => new Request(path, {cache:'reload'})));
+      await cache.addAll(CORE_ASSETS.filter(isPack).map(path => new Request(path, {cache:'default'})));
+    }).then(() => self.skipWaiting())
   );
 });
 
