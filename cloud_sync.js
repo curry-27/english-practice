@@ -411,6 +411,7 @@
       if (gistInput && !silent) gistInput.value = gistId;
 
       runtime.lastPullTime = Date.now();
+      if (adapter.openHub) window.dispatchEvent(new Event('suite-sync-ready'));
       const tStr = new Date().toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
       updateTopButtonStatus(runtime.dirty || runtime.queued ? '☁️ 待同步' : '☁️ 已同步', true);
       setModalLog(`✓ 同步成功（${tStr}）· 四科共享存档 ID: ${gistId ? gistId.slice(0, 10) + '...' : '已绑定'}`, false);
@@ -562,12 +563,67 @@
   }
 
   // ==================== 对外注册接口 ====================
+  // A hub link is handled once. A late pull must never replace an answer in progress.
+  function enterHubSession(adapter) {
+    if (!['#hub-due','#hub-practice'].includes(location.hash) || !adapter.openHub) return;
+    const due = location.hash === '#hub-due';
+    const bar = document.createElement('div');
+    bar.style.cssText = 'display:flex;align-items:center;gap:12px;justify-content:center;padding:9px 12px;background:#104b42;color:#fff;font:14px/1.5 system-ui,sans-serif;flex-wrap:wrap';
+    const back = document.createElement('a');
+    back.href = '/study-hub/';
+    back.textContent = '← 学习中心';
+    back.style.cssText = 'color:#ffe1a2;font-weight:bold;text-decoration:none;padding:3px 7px';
+    const note = document.createElement('span');
+    bar.append(back,note);
+    document.body.prepend(bar);
+    let started = false;
+    function open() {
+      if (started) return;
+      if (adapter.openHub(due)) {
+        started = true;
+        note.textContent = due ? '到期复习' : '今日练习';
+      } else note.textContent = '暂未找到到期内容，可先自由练习';
+    }
+    const cfg = loadAuthConfig();
+    const online = () => navigator.onLine && cfg.token && cfg.autoSync !== false;
+    open();
+    if (!started && online()) {
+      note.textContent = '正在读取到期记录…';
+      const cancel = () => { if (!started) { started=true; note.textContent='自主练习'; } };
+      document.addEventListener('pointerdown',cancel,{once:true});
+      document.addEventListener('keydown',cancel,{once:true});
+      window.addEventListener('suite-sync-ready',open,{once:true});
+      setTimeout(cancel,15000);
+    }
+    back.onclick = async e => {
+      if (e.ctrlKey || e.metaKey || e.shiftKey || !online() || (!runtime.dirty && !runtime.syncing)) return;
+      e.preventDefault();
+      if (back.dataset.waiting) return;
+      back.dataset.waiting='1';
+      note.textContent='正在同步进度…';
+      const until = Date.now()+12000;
+      const pause = () => new Promise(resolve=>setTimeout(resolve,100));
+      while (runtime.syncing && Date.now()<until) await pause();
+      if (!runtime.syncing && runtime.dirty && Date.now()<until) {
+        clearTimeout(runtime.debounceTimer);
+        await Promise.race([runTwoWaySync({silent:true,mode:'both'}),new Promise(resolve=>setTimeout(resolve,until-Date.now()))]);
+      }
+      if (runtime.dirty || runtime.syncing) {
+        note.textContent='已存本机，云同步未完成。再点一次返回';
+        back.onclick=null;
+        return;
+      }
+      location.assign(back.href);
+    };
+  }
+
   const SuiteCloudSync = {
     getDeviceId,
     register(adapter) {
       runtime.adapter = adapter;
       const boot = () => {
         injectSyncUI(adapter);
+        if (adapter.openHub) setTimeout(() => enterHubSession(adapter), 0);
         const auth = loadAuthConfig();
         if (auth.token && auth.autoSync !== false && navigator.onLine) {
           setTimeout(() => runTwoWaySync({ silent: true, mode: 'both' }), 600);

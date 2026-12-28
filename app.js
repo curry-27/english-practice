@@ -5353,6 +5353,15 @@
     loadAllEnabledPacks(true);
     if (window.SuiteCloudSync) {
       window.SuiteCloudSync.register({
+        openHub(due) {
+          if (!due) return true;
+          const word = getAllWords().filter(w => isWordDue(w.id)).sort((a,b)=>getWordSrs(a.id).dueAt-getWordSrs(b.id).dueAt)[0];
+          if (!word) return false;
+          state.vocabCategory='smart';
+          document.querySelectorAll('#vocabCatPills .unit-pill').forEach(b=>b.classList.toggle('active',b.dataset.cat==='smart'));
+          loadWord(word,{skipAutoSpeak:true});
+          return true;
+        },
         appId: 'english',
         appName: '语境英语 · 科学背词与口语台',
         fileName: 'lexicon-english-sync.json',
