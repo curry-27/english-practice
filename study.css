@@ -1,0 +1,22 @@
+.study-bar{display:flex;align-items:center;flex-wrap:wrap;gap:6px 10px;margin:8px 0 14px;font:500 13px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;text-align:left;color:inherit;min-width:0}
+.study-bar details{margin-right:auto;min-width:0}
+.study-bar details[open]{flex-basis:100%}
+.study-bar summary{cursor:pointer;min-height:32px;line-height:32px}
+.study-stat{white-space:pre-line;padding:8px 0;opacity:.85}
+.study-buttons{display:flex;flex-wrap:wrap;gap:4px}
+.study-buttons button,.study-bar select{background:transparent;color:inherit;border:1px solid #89949f77;border-radius:10px;font:inherit;min-height:36px;padding:4px 10px;cursor:pointer}
+.study-bar select{font-size:16px;max-width:100%}
+.study-bar option{color:#172530;background:white}
+.study-buttons button[aria-pressed=true]{background:#10665e;color:white;border-color:#10665e}
+.study-buttons button:disabled{cursor:default;opacity:.65}
+.study-info:empty,.study-bar [hidden]{display:none}
+.study-info{font-size:13px}
+.study-rich{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.7}
+.study-rich pre,.katex-display{max-width:100%;overflow-x:auto;overflow-y:hidden;padding-block:4px}
+.study-rich pre{white-space:pre;tab-size:4}
+.study-rich code,.study-rich pre{font-family:Consolas,Menlo,"Microsoft YaHei",monospace}
+@media(pointer:coarse){.study-buttons button,.study-bar summary{min-height:42px;line-height:32px}}
+
+.study-bar[hidden]{display:none}
+
+.study-backups{display:flex;gap:8px;flex-wrap:wrap}.study-backups a{padding:6px 0;color:inherit;text-decoration:underline;text-underline-offset:3px}

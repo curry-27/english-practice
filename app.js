@@ -181,7 +181,7 @@
   }
 
   function downloadFile(name, content, mime) {
-    const blob = new Blob([content], { type: mime });
+    const blob = new Blob([mime.startsWith('text/') ? '\uFEFF' : '', content], { type: mime });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = name;
@@ -1454,6 +1454,7 @@
     clearTimeout(state.advanceTimer);
     state.attempt = null;
     state.currentWord = w;
+    globalThis.Study?.start(w, 'wordStage');
     state.wordRevealed = false;
     state.wordAnswered = false;
 
@@ -1752,6 +1753,7 @@
     updateUndoButton();
     if (snap.counted) {
       const id = snap.wordId;
+      globalThis.Study?.undo(snap.logId);
       if (snap.prevSrs) state.srs[id] = snap.prevSrs;
       else delete state.srs[id];
       state.srsTimes[id] = Date.now();
@@ -1770,7 +1772,18 @@
     // 手动微调从本次作答前的状态重新计算，不重复打卡。
     if (snap?.counted) restoreMembership(snap);
     const cur = snap ? (snap.prevSrs || { reps: 0, interval: 0, ease: 2.5, lapses: 0 }) : getWordSrs(wordId);
+    if (snap && globalThis.Study) {
+      snap.logId = Study.record(state.currentWord, grade >= 3, state.vocabMode, snap.logId);
+      if (Study.confidence === '纯猜') grade = 1;
+      else if (Study.confidence === '犹豫') grade = Math.min(grade, 2);
+    }
     const next = computeNextSrs(cur, grade);
+    if (grade >= 3 && cur.reps > 0 && cur.dueAt > Date.now() && Date.now() - cur.lastReviewed < 86400000) {
+      next.reps = cur.reps;
+      next.interval = cur.interval;
+      next.ease = cur.ease;
+      next.dueAt = cur.dueAt;
+    }
     state.srs[wordId] = next;
     state.srsTimes[wordId] = next.lastReviewed;
     if (!snap?.counted) recordDailyStudy(1);
@@ -1792,6 +1805,10 @@
       b.classList.toggle('picked', Number(b.dataset.grade) === grade);
     });
 
+    if (autoAdvance && snap && grade === 1 && globalThis.Study) {
+      showToast('已加入难词本，可标记错因后点下一个');
+      return;
+    }
     if (autoAdvance) {
       const tipMap = {
         1: '已记为陌生，加入难词本并稍后重现',
@@ -2186,6 +2203,7 @@
       bubble.className = 'chat-bubble';
       bubble.innerHTML = `<div>${escapeHtml(msg.text)}</div>` +
         (msg.zh ? `<div style="font-size:12.5px;opacity:0.75;margin-top:4px;">${escapeHtml(msg.zh)}</div>` : '');
+      if (msg.role !== 'user' && window.Study) Study.rich(bubble.firstElementChild, msg.text);
       wrap.appendChild(bubble);
 
       if (msg.audioReport) {
@@ -2827,7 +2845,7 @@
           content: `【中文原题】\n${item.zh}\n\n【学生英文译文】\n${userEn}`
         }
       ]);
-      aiBox.textContent = reply;
+      Study.rich(aiBox, reply);
       recordDailyStudy(2);
       saveState();
       showToast('四级翻译 AI 15 分制精批完成！');
@@ -3205,7 +3223,7 @@
           content: `【作文题目】\n${item.prompt}\n\n【学生作文（共 ${wordCount} 词）】\n${essay}`
         }
       ]);
-      aiBox.textContent = reply;
+      Study.rich(aiBox, reply);
       recordDailyStudy(3);
       saveState();
       showToast('四级作文 AI 15 分制精批完成！');
@@ -4629,7 +4647,7 @@
           content: `当前单词：${w.word} (${w.pos} ${w.meaning})\n学生需求：${ask}`
         }
       ]);
-      $('aiWordReply').textContent = reply;
+      Study.rich($('aiWordReply'), reply);
     } catch (e) {
       $('aiWordReply').textContent = '请求失败：' + e.message;
     } finally {
@@ -5246,7 +5264,7 @@
     });
 
     $('btnExportJson').addEventListener('click', () => {
-      downloadFile(`语境英语备份_${todayKey(0)}.json`, JSON.stringify(buildFullSyncPayload(), null, 2), 'application/json');
+      downloadFile(`语境英语备份_${todayKey(0)}.json`, JSON.stringify({...buildFullSyncPayload(), studyLog:globalThis.Study?.exportLog()}, null, 2), 'application/json');
       showToast('已导出全量 JSON 备份！');
     });
     $('inputImportJson').addEventListener('change', e => {
@@ -5255,14 +5273,16 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          applyImportedPayload(JSON.parse(reader.result));
+          const d = JSON.parse(Study.decode(reader.result));
+          applyImportedPayload(d);
+          globalThis.Study?.importLog(d.studyLog);
           showToast('备份导入并合并成功！');
           loadWord(state.currentWord);
         } catch (_) {
           showToast('JSON 备份文件格式不正确');
         }
       };
-      reader.readAsText(file);
+      reader.readAsArrayBuffer(file);
     });
     $('btnResetStats').addEventListener('click', () => {
       if (!confirm('确认重置每日打卡记录吗？（你的词库、难词本和收藏会保留）')) return;
