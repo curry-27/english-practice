@@ -223,6 +223,59 @@
     if (e) {e.deleted=true; e.edit=Math.max(e.edit+1,Date.now());persist();}
   }
   window.addEventListener?.('storage', e=>{ if (e.key===key) { events=merge(events,read()); draw(); } });
-  window.Study={hint(){if (!last) hinted=true;},variant(q,parent){return q && {...q,studyParent:parent.studyParent || parent.id};},start,record,undo,decode,rich,merge,level,get confidence(){return hinted && confidence!=='纯猜'?'提示':confidence;},
+  // 同一标签页的临时试卷，仅存题目、选择、位置和截止时间，不写入云端。
+  const exam = (() => {
+    const name = 'study_exam_v1_' + app;
+    let active, timer;
+    function stop() {
+      clearInterval(timer);
+      active = null;
+      try { sessionStorage.removeItem(name); } catch {}
+    }
+    function save() {
+      if (!active) return;
+      const { paper, deadline } = active;
+      try { sessionStorage.setItem(name, JSON.stringify({ paper, deadline })); } catch {}
+    }
+    function tick() {
+      if (!active) return;
+      const { deadline, finish, label } = active;
+      const left = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      label.textContent = [Math.floor(left / 60), left % 60].map(n => String(n).padStart(2, '0')).join(':');
+      if (!left) finish();
+    }
+    function run(paper, seconds, finish, deadline = Date.now() + seconds * 1000) {
+      clearInterval(timer);
+      const label = document.getElementById(app === 'english' ? 'quizTimer' : 'examTimer');
+      active = { paper, deadline, finish, label };
+      save();
+      timer = setInterval(tick, 1000);
+      tick();
+    }
+    function restore() {
+      try {
+        const saved = JSON.parse(sessionStorage.getItem(name));
+        if (!saved || !Number.isFinite(saved.deadline)) return null;
+        const p = saved.paper;
+        const list = app === 'cpp' ? p.items : p.questions;
+        const index = app === 'ds-algo' ? p.idx : p.index;
+        if (!Array.isArray(list) || !list.length || !Number.isInteger(index) || !list[index] || p.finished) return null;
+        if (app !== 'cpp' && (!Array.isArray(p.answers) || p.answers.length !== list.length)) return null;
+        if (app === 'cpp' && !list.every(it => it?.q && Array.isArray(it.opts))) return null;
+        if (app !== 'cpp' && !list.every(q => Array.isArray(q?.options))) return null;
+        return saved;
+      } catch { return null; }
+    }
+    function canAnswer() {
+      if (!active) return false;
+      if (Date.now() < active.deadline) return true;
+      tick();
+      return false;
+    }
+    document.addEventListener?.('visibilitychange', tick);
+    window.addEventListener?.('pageshow', tick);
+    return { run, save, stop, restore, canAnswer };
+  })();
+  window.Study={exam,hint(){if (!last) hinted=true;},variant(q,parent){return q && {...q,studyParent:parent.studyParent || parent.id};},start,record,undo,decode,rich,merge,level,get confidence(){return hinted && confidence!=='纯猜'?'提示':confidence;},
     exportLog:()=>events,importLog:persist};
 })();

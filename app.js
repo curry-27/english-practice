@@ -87,7 +87,6 @@
       questions: [],
       answers: [],
       index: 0,
-      timerId: null,
       secondsLeft: 0
     },
 
@@ -1354,8 +1353,8 @@
       if (state.chatHistory.length === 0) initSpeakingChat();
     }
     if (viewName === 'quiz') {
-      renderListeningView();
-      renderClozeView();
+      if (!$('lisQuestionList').childElementCount) renderListeningView();
+      if (!$('clozePassageBox').childElementCount) renderClozeView();
       renderTransView();
       renderWritingView();
     }
@@ -2435,34 +2434,26 @@
     const count = questions.length;
     if (!count) return showToast('当前范围暂无可用题目，请先添加词汇或切换范围');
     if (count < requested) showToast('已按可用题量组卷，共 ' + count + ' 题，不重复出题');
+    state.quiz.scope = scope;
     state.quiz.finished = false;
     state.quiz.questions = questions;
     state.quiz.answers = new Array(count).fill(-1);
     state.quiz.index = 0;
     state.quiz.secondsLeft = count * 60;
 
+    resumePaper();
+  }
+
+  function resumePaper(deadline) {
     $('quizSetupCard').classList.add('hidden');
     $('quizResultCard').classList.add('hidden');
     $('quizRunningCard').classList.remove('hidden');
-
-    if (state.quiz.timerId) clearInterval(state.quiz.timerId);
-    updateQuizTimerDisplay();
-    state.quiz.timerId = setInterval(() => {
-      state.quiz.secondsLeft--;
-      updateQuizTimerDisplay();
-      if (state.quiz.secondsLeft <= 0) finishQuiz();
-    }, 1000);
-
     renderQuizQuestion();
-  }
-
-  function updateQuizTimerDisplay() {
-    const m = String(Math.floor(Math.max(0, state.quiz.secondsLeft) / 60)).padStart(2, '0');
-    const s = String(Math.max(0, state.quiz.secondsLeft) % 60).padStart(2, '0');
-    $('quizTimer').textContent = `${m}:${s}`;
+    Study.exam.run(state.quiz, state.quiz.secondsLeft, finishQuiz, deadline);
   }
 
   function renderQuizQuestion() {
+    Study.exam.save();
     const qz = state.quiz;
     const item = qz.questions[qz.index];
     $('quizProgressText').textContent = `第 ${qz.index + 1} / ${qz.questions.length} 题`;
@@ -2484,6 +2475,7 @@
       btn.className = 'option-btn' + (qz.answers[qz.index] === i ? ' selected' : '');
       btn.innerHTML = `<span class="option-key">${letters[i]}</span><span>${escapeHtml(opt)}</span>`;
       btn.addEventListener('click', () => {
+        if (!Study.exam.canAnswer()) return;
         qz.answers[qz.index] = i;
         renderQuizQuestion();
       });
@@ -2510,10 +2502,7 @@
   function finishQuiz() {
     if (state.quiz.finished) return;
     state.quiz.finished = true;
-    if (state.quiz.timerId) {
-      clearInterval(state.quiz.timerId);
-      state.quiz.timerId = null;
-    }
+    Study.exam.stop();
     const qz = state.quiz;
     let right = 0;
     const breakdown = $('quizBreakdown');
@@ -2598,6 +2587,7 @@
       btn.className = 'unit-pill' + (idx === state.clozeIndex ? ' active' : '');
       btn.textContent = `${idx + 1}. ${c.title.replace(/^真题风\s*·\s*/, '')}`;
       btn.addEventListener('click', () => {
+        if (state.clozeIndex === idx) return;
         state.clozeIndex = idx;
         renderClozeView();
       });
@@ -2965,6 +2955,7 @@
       btn.className = 'unit-pill' + (idx === state.lisIndex ? ' active' : '');
       btn.textContent = `${idx + 1}. ${l.title.replace(/^四级.+?\s*·\s*/, '')}`;
       btn.addEventListener('click', () => {
+        if (state.lisIndex === idx) return;
         state.lisIndex = idx;
         renderListeningView();
       });
@@ -5009,8 +5000,8 @@
       document.querySelectorAll('#view-quiz .sub-panel').forEach(p => {
         p.classList.toggle('active', p.id === `qsub-${state.quizSub}`);
       });
-      if (state.quizSub === 'listening') renderListeningView();
-      if (state.quizSub === 'cloze') renderClozeView();
+      if (state.quizSub === 'listening' && !$('lisQuestionList').childElementCount) renderListeningView();
+      if (state.quizSub === 'cloze' && !$('clozePassageBox').childElementCount) renderClozeView();
       if (state.quizSub === 'trans') renderTransView();
       if (state.quizSub === 'writing') renderWritingView();
     });
@@ -5326,6 +5317,7 @@
         return;
       }
       if (state.view !== 'vocab') return;
+      if (e.defaultPrevented || e.isComposing || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
       if (['INPUT', 'TEXTAREA', 'SELECT'].includes(document.activeElement.tagName)) return;
       if (e.code === 'Space' && state.vocabMode === 'flashcard' && !state.wordRevealed) {
         e.preventDefault();
@@ -5424,6 +5416,13 @@
     if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
       navigator.serviceWorker.register('./sw.js').catch(() => {});
     }
+    const savedExam = Study.exam.restore();
+    if (savedExam) {
+      state.quiz = savedExam.paper;
+      $('quizScope').value = state.quiz.scope;
+      switchView('quiz');
+      resumePaper(savedExam.deadline);
+    }
   });
 })();
 
@@ -5438,7 +5437,7 @@
       return;
     }
     const button = e.target.closest('button');
-    last = button && /^(btnSubmitExam|btnQuitExam|btnSubmitQuiz|btnQuizNext|btnNextQ|btnNextWord|btnNext|btnStartQuiz|btnStartExam|btnRevealSelf|btnRevealAnswer)$/.test(button.id)
+    last = button && /^(btnSubmitExam|btnQuitExam|btnSubmitQuiz|btnQuizNext|btnExamNext|btnNextQ|btnNextWord|btnNext|btnStartQuiz|btnStartExam|btnRevealSelf|btnRevealAnswer)$/.test(button.id)
       ? { time: e.timeStamp, x: e.clientX, y: e.clientY } : null;
   }, true);
 })();

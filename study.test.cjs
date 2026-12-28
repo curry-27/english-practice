@@ -40,3 +40,35 @@ test('离线清单完整，入口、题库与脚本均为有效 UTF-8',()=>{
  }
  assert(assets.includes('./study.js'));assert(assets.some(f=>f.endsWith('.woff2')));
 });
+
+test('刷新保留选项和截止时间，后台超时后只能交卷一次',()=>{
+  const data=new Map(), label={};
+  let time=1000, submitted=0;
+  function open(){
+    const window={}, hooks={};
+    vm.runInNewContext(fs.readFileSync('study.js','utf8'),{
+      window, document:{currentScript:{dataset:{subject:app}},getElementById:()=>label,
+        addEventListener:(k,f)=>{hooks[k]=f;}},
+      Date:{now:()=>time}, setInterval:()=>1,clearInterval(){},
+      sessionStorage:{getItem:k=>data.get(k),setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)},
+      localStorage:{getItem:()=>null},crypto,TextDecoder
+    });
+    return {clock:window.Study.exam,hooks};
+  }
+  const paper=app==='cpp'?{index:0,items:[{q:{},opts:['x','y'],picked:1}]}:
+    {questions:[{options:['x','y']}],idx:0,index:0,answers:[1]};
+  const first=open();
+  first.clock.run(paper,120,()=>assert.fail());
+  assert.equal(label.textContent,'02:00');
+  time+=35000;
+  const {clock,hooks}=open(),saved=clock.restore();
+  assert.equal(JSON.stringify(saved.paper),JSON.stringify(paper));
+  clock.run(saved.paper,120,()=>{submitted++;clock.stop();},saved.deadline);
+  assert.equal(label.textContent,'01:25');
+  assert.ok(clock.canAnswer());
+  time+=85000;
+  assert.equal(clock.canAnswer(),false);
+  hooks.visibilitychange();
+  assert.equal(submitted,1);
+  assert.equal(clock.restore(),null);
+});
